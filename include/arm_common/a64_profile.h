@@ -25,12 +25,32 @@
  *   Std_ReturnType A64MemWrite(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
  *       Mem[address, size, accdesc] for size 1, 2, 4 or 8, little endian
  *       (alignment checks, translation, bus).
- *   Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address)
+ *   Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address, std_bool write)
  *       The Alignment fault of an access at that address (an error).
  *   void A64SetExclusiveMonitors(TargetCoreType *core, uint64 address, uint32 size)
  *   std_bool A64ExclusiveMonitorsPass(TargetCoreType *core, uint64 address, uint32 size)
  *   void A64ClearExclusiveLocal(TargetCoreType *core)
  *       The exclusive monitors, size up to 16.
+ *
+ * For the exceptions and the system registers. "a64_sysreg.h", on the
+ * target's include path too, has their numbers (generate_a64_sysreg.py):
+ *
+ *   A64PstateType A64PSTATE(const TargetCoreType *core)
+ *   void A64PSTATEWrite(TargetCoreType *core, A64PstateType pstate)
+ *       PSTATE without the flags. A write that changes EL or SP changes the
+ *       current stack pointer.
+ *   uint64 A64SysReg(const TargetCoreType *core, uint32 id)
+ *   void A64SysRegWrite(TargetCoreType *core, uint32 id, uint64 value)
+ *       The register's stored value, without any access rule or effect.
+ *   Std_ReturnType A64SystemRead(TargetCoreType *core, uint32 id, uint64 *value)
+ *   Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
+ *       What an MRS, MSR or SYS does that is allowed; PSTATE's fields do not
+ *       reach the target.
+ *   std_bool A64EventRegister(const TargetCoreType *core)
+ *   void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
+ *       The event register of WFE.
+ *   std_bool A64InterruptPending(const TargetCoreType *core)
+ *       An interrupt that ends a WFI is pending.
  *
  * An operation that faults returns an error; the pseudo-code stops there and
  * returns it. The pseudo-code itself returns STD_E_DECODE for an UNDEFINED
@@ -40,6 +60,7 @@
 #define ARM_COMMON_A64_PROFILE_H
 
 #include "a64_helpers.h"
+#include "a64_sysreg.h"
 #include "a64_target_profile.h"
 
 /* X[n, N] with XZR for number 31 */

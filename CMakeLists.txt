@@ -121,8 +121,17 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME a64 COMMAND test_a64)
 
+  # The exceptions and the system instructions of A64.
+  add_executable(test_a64_system test/test_a64_system.c)
+  target_link_libraries(test_a64_system PRIVATE athrill_arm_common)
+  target_include_directories(test_a64_system PRIVATE test/profile)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(test_a64_system PRIVATE -Wall -Wextra -Werror)
+  endif()
+  add_test(NAME a64-system COMMAND test_a64_system)
+
   if(ATHRILL_ARM_COMMON_COVERAGE)
-    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_a64)
+    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_a64 test_a64_system)
       target_compile_options(${t} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0)
       target_link_options(${t} PRIVATE -fprofile-instr-generate)
     endforeach()

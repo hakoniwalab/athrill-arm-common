@@ -346,7 +346,7 @@ static inline Std_ReturnType a64_pseudo_ldxr(TargetCoreType *core, const a64_ls_
 	}
 	if ((address & ((elements * bytes) - 1U)) != 0U) {
 		/* The whole access is aligned: the first element's check would let a pair pass. */
-		return A64AlignmentFault(core, address);
+		return A64AlignmentFault(core, address, FALSE);
 	}
 	err = A64MemRead(core, address, bytes, A64AccessType_EXCLUSIVE, &data);
 	if (err != STD_E_OK) {
@@ -385,7 +385,7 @@ static inline Std_ReturnType a64_pseudo_stxr(TargetCoreType *core, const a64_ls_
 		return err;
 	}
 	if ((address & ((elements * bytes) - 1U)) != 0U) {
-		return A64AlignmentFault(core, address);
+		return A64AlignmentFault(core, address, TRUE);
 	}
 	if (A64ExclusiveMonitorsPass(core, address, elements * bytes)) {
 		err = A64MemWrite(core, address, bytes, A64AccessType_EXCLUSIVE, A64XZR(core, in->t, in->datasize));

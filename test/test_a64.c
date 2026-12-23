@@ -583,8 +583,11 @@ static void test_exclusives(void)
 		CHECK(a64_pseudo_stxr(&core, &pair), STD_E_SEGV);
 	}
 	core.x[2] = TEST_MEMORY + 8U;			/* a pair is aligned to 16 bytes */
+	core.last_fault_write = TRUE;
 	CHECK(a64_pseudo_ldxr(&core, &pair), STD_E_INVALID);
+	CHECK(core.last_fault_write, FALSE);
 	CHECK(a64_pseudo_stxr(&core, &pair), STD_E_INVALID);
+	CHECK(core.last_fault_write, TRUE);
 	pair.n = 31U;
 	core.sp = 8U;
 	CHECK(a64_pseudo_ldxr(&core, &pair), STD_E_SEGV);

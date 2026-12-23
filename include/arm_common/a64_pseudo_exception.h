@@ -1,0 +1,283 @@
+/*
+ * Pseudo-code of the AArch64 exceptions: taking one, returning from it, and
+ * the instructions that generate one.
+ *
+ * The processor has EL0, EL1 and EL2 in one security state and runs AArch64
+ * at each of them: there is no EL3, and a return to AArch32 is illegal. All
+ * the functions that take an exception return A64_E_EXCEPTION.
+ */
+#ifndef ARM_COMMON_A64_PSEUDO_EXCEPTION_H
+#define ARM_COMMON_A64_PSEUDO_EXCEPTION_H
+
+#include "a64_system.h"
+
+/* Exception classes (ESR_ELx.EC) */
+#define A64_EC_UNKNOWN 0x00U
+#define A64_EC_WFX 0x01U
+#define A64_EC_FP_ACCESS 0x07U
+#define A64_EC_ILLEGAL_STATE 0x0EU
+#define A64_EC_SVC 0x15U
+#define A64_EC_HVC 0x16U
+#define A64_EC_SMC 0x17U
+#define A64_EC_SYSTEM 0x18U
+#define A64_EC_INSTRUCTION_ABORT 0x20U	/* from a lower level; + 1: from the same */
+#define A64_EC_PC_ALIGNMENT 0x22U
+#define A64_EC_DATA_ABORT 0x24U		/* from a lower level; + 1: from the same */
+#define A64_EC_SP_ALIGNMENT 0x26U
+#define A64_EC_BRK 0x3CU
+
+/* Fault status codes of the aborts (ISS.DFSC, ISS.IFSC) */
+#define A64_FSC_EXTERNAL 0x10U
+#define A64_FSC_ALIGNMENT 0x21U
+
+/* Offsets in the vector table, from the entry's group */
+#define A64_VECTOR_SYNCHRONOUS 0x000U
+#define A64_VECTOR_IRQ 0x080U
+#define A64_VECTOR_FIQ 0x100U
+#define A64_VECTOR_SERROR 0x180U
+
+/* GetPSRFromPSTATE() */
+static inline uint64 a64_spsr_from_pstate(const TargetCoreType *core)
+{
+	A64PstateType pstate = A64PSTATE(core);
+	A64FlagsType flags = A64Flags(core);
+	uint64 spsr;
+
+	spsr = ((uint64)flags.n << 31U) | ((uint64)flags.z << 30U) | ((uint64)flags.c << 29U) | ((uint64)flags.v << 28U);
+	spsr |= ((uint64)pstate.ss << 21U) | ((uint64)pstate.il << 20U);
+	spsr |= ((uint64)pstate.daif << 6U) | ((uint64)pstate.el << 2U) | pstate.sp;
+	return spsr;
+}
+
+/*
+ * AArch64.TakeException(target_el, exception, preferred_exception_return, vect_offset)
+ *     if UInt(target_el) > UInt(PSTATE.EL) then vect_offset += 0x400;
+ *     elsif PSTATE.SP == '1' then vect_offset += 0x200;
+ *     spsr = GetPSRFromPSTATE();
+ *     PSTATE.EL = target_el; PSTATE.nRW = '0'; PSTATE.SP = '1';
+ *     SPSR_ELx[] = spsr; ELR_ELx[] = preferred_exception_return;
+ *     PSTATE.SS = '0'; PSTATE.<D,A,I,F> = '1111'; PSTATE.IL = '0';
+ *     BranchTo(VBAR_ELx[]<63:11>:vect_offset<10:0>);
+ */
+static inline void a64_take_exception(TargetCoreType *core, uint32 target_el, uint64 preferred_return, uint32 vect_offset)
+{
+	A64PstateType pstate = A64PSTATE(core);
+	uint64 spsr = a64_spsr_from_pstate(core);
+	std_bool to_el2 = (target_el == 2U);
+	uint64 vbar;
+
+	if (target_el > pstate.el) {
+		vect_offset += 0x400U;
+	}
+	else if (pstate.sp == 1U) {
+		vect_offset += 0x200U;
+	}
+	pstate.el = (uint8)target_el;
+	pstate.sp = 1U;
+	pstate.daif = 0xFU;
+	pstate.il = 0U;
+	pstate.ss = 0U;
+	A64PSTATEWrite(core, pstate);
+	A64SysRegWrite(core, to_el2 ? A64_SYSREG_SPSR_EL2 : A64_SYSREG_SPSR_EL1, spsr);
+	A64SysRegWrite(core, to_el2 ? A64_SYSREG_ELR_EL2 : A64_SYSREG_ELR_EL1, preferred_return);
+	vbar = A64SysReg(core, to_el2 ? A64_SYSREG_VBAR_EL2 : A64_SYSREG_VBAR_EL1);
+	A64BranchTo(core, (vbar & ~0x7FFULL) + vect_offset);
+}
+
+/*
+ * A synchronous exception: AArch64.ReportException(), then TakeException().
+ * ESR_ELx.IL is 1: every A64 instruction has 32 bits.
+ */
+static inline Std_ReturnType a64_synchronous_exception(TargetCoreType *core, uint32 target_el, uint32 ec, uint32 iss,
+	uint64 preferred_return)
+{
+	uint64 esr = ((uint64)ec << 26U) | (1ULL << 25U) | iss;
+
+	A64SysRegWrite(core, (target_el == 2U) ? A64_SYSREG_ESR_EL2 : A64_SYSREG_ESR_EL1, esr);
+	a64_take_exception(core, target_el, preferred_return, A64_VECTOR_SYNCHRONOUS);
+	return A64_E_EXCEPTION;
+}
+
+/* The level that handles this level's own exceptions: from EL0 it is EL1, or EL2 with HCR_EL2.TGE */
+static inline uint32 a64_exception_target(const TargetCoreType *core)
+{
+	uint32 el = A64PSTATE(core).el;
+
+	if (el != 0U) {
+		return el;
+	}
+	return ((A64SysReg(core, A64_SYSREG_HCR_EL2) & A64_HCR_TGE) != 0U) ? 2U : 1U;
+}
+
+/* AArch64.Undefined() */
+static inline Std_ReturnType a64_undefined(TargetCoreType *core)
+{
+	return a64_synchronous_exception(core, a64_exception_target(core), A64_EC_UNKNOWN, 0U, A64PC(core));
+}
+
+/* AArch64.IllegalState(), checked before an instruction executes */
+static inline Std_ReturnType a64_illegal_state(TargetCoreType *core)
+{
+	return a64_synchronous_exception(core, a64_exception_target(core), A64_EC_ILLEGAL_STATE, 0U, A64PC(core));
+}
+
+/* AArch64.SPAlignmentFault() */
+static inline Std_ReturnType a64_sp_alignment_fault(TargetCoreType *core)
+{
+	return a64_synchronous_exception(core, a64_exception_target(core), A64_EC_SP_ALIGNMENT, 0U, A64PC(core));
+}
+
+/* An exception that gives its address in FAR_ELx */
+static inline Std_ReturnType a64_address_exception(TargetCoreType *core, uint32 ec, uint32 iss, uint64 address)
+{
+	uint32 target_el = a64_exception_target(core);
+
+	A64SysRegWrite(core, (target_el == 2U) ? A64_SYSREG_FAR_EL2 : A64_SYSREG_FAR_EL1, address);
+	return a64_synchronous_exception(core, target_el, ec, iss, A64PC(core));
+}
+
+/* AArch64.PCAlignmentFault() */
+static inline Std_ReturnType a64_pc_alignment_fault(TargetCoreType *core)
+{
+	return a64_address_exception(core, A64_EC_PC_ALIGNMENT, 0U, A64PC(core));
+}
+
+static inline uint32 a64_same_level(const TargetCoreType *core)
+{
+	return (a64_exception_target(core) == A64PSTATE(core).el) ? 1U : 0U;
+}
+
+/* AArch64.InstructionAbort(), of the instruction at the pc */
+static inline Std_ReturnType a64_instruction_abort(TargetCoreType *core, uint32 fault_status)
+{
+	return a64_address_exception(core, A64_EC_INSTRUCTION_ABORT + a64_same_level(core), fault_status, A64PC(core));
+}
+
+/* AArch64.DataAbort(): ISS.WnR and ISS.DFSC */
+static inline Std_ReturnType a64_data_abort(TargetCoreType *core, uint64 address, uint32 fault_status, std_bool write)
+{
+	uint32 iss = (write ? (1U << 6U) : 0U) | fault_status;
+
+	return a64_address_exception(core, A64_EC_DATA_ABORT + a64_same_level(core), iss, address);
+}
+
+typedef struct {
+	uint32 imm16;
+} a64_exception_input_type;
+
+/* SVC: AArch64.CallSupervisor(imm16); it returns behind the instruction. */
+static inline Std_ReturnType a64_pseudo_svc(TargetCoreType *core, const a64_exception_input_type *in)
+{
+	return a64_synchronous_exception(core, a64_exception_target(core), A64_EC_SVC, in->imm16, A64PC(core) + 4U);
+}
+
+/*
+ * HVC
+ *     if PSTATE.EL == EL0 then UNDEFINED;
+ *     hvc_enable = NOT(HCR_EL2.HCD);	(without EL3)
+ *     if hvc_enable == '0' then UNDEFINED;
+ *     AArch64.CallHypervisor(imm16);
+ */
+static inline Std_ReturnType a64_pseudo_hvc(TargetCoreType *core, const a64_exception_input_type *in)
+{
+	if ((A64PSTATE(core).el == 0U) || ((A64SysReg(core, A64_SYSREG_HCR_EL2) & A64_HCR_HCD) != 0U)) {
+		return a64_undefined(core);
+	}
+	return a64_synchronous_exception(core, 2U, A64_EC_HVC, in->imm16, A64PC(core) + 4U);
+}
+
+/*
+ * SMC: undefined without EL3, except that EL2 can trap it from EL1:
+ *     if PSTATE.EL == EL1 && EL2Enabled() && HCR_EL2.TSC == '1' then
+ *         the SMC instruction exception to EL2, which returns to the SMC
+ */
+static inline Std_ReturnType a64_pseudo_smc(TargetCoreType *core, const a64_exception_input_type *in)
+{
+	if ((A64PSTATE(core).el == 1U) && ((A64SysReg(core, A64_SYSREG_HCR_EL2) & A64_HCR_TSC) != 0U)) {
+		return a64_synchronous_exception(core, 2U, A64_EC_SMC, in->imm16, A64PC(core));
+	}
+	return a64_undefined(core);
+}
+
+/*
+ * BRK: AArch64.SoftwareBreakpoint(imm16)
+ *     route_to_el2 = (PSTATE.EL IN {EL0, EL1} && EL2Enabled() &&
+ *                     (HCR_EL2.TGE == '1' || MDCR_EL2.TDE == '1'));
+ */
+static inline Std_ReturnType a64_pseudo_brk(TargetCoreType *core, const a64_exception_input_type *in)
+{
+	uint32 target_el = a64_exception_target(core);
+
+	if (((A64SysReg(core, A64_SYSREG_HCR_EL2) & A64_HCR_TGE) != 0U)
+		|| ((A64SysReg(core, A64_SYSREG_MDCR_EL2) & A64_MDCR_TDE) != 0U)) {
+		target_el = 2U;
+	}
+	return a64_synchronous_exception(core, target_el, A64_EC_BRK, in->imm16, A64PC(core));
+}
+
+/*
+ * IllegalExceptionReturn(spsr): AArch32; a reserved or missing level; a
+ * higher level than this one; EL0 with a stack pointer of its own; EL1 when
+ * HCR_EL2.TGE makes EL2 its host.
+ */
+static inline std_bool a64_illegal_exception_return(const TargetCoreType *core, uint64 spsr)
+{
+	uint32 mode = (uint32)(spsr & 0x1FU);
+	uint32 target_el = (mode >> 2U) & 3U;
+
+	if ((mode & 0x12U) != 0U) {		/* M[4]: AArch32; M[1]: reserved */
+		return TRUE;
+	}
+	if (target_el > A64PSTATE(core).el) {	/* EL3 is among these */
+		return TRUE;
+	}
+	if ((target_el == 0U) && ((mode & 1U) != 0U)) {
+		return TRUE;
+	}
+	return (target_el == 1U) && ((A64SysReg(core, A64_SYSREG_HCR_EL2) & A64_HCR_TGE) != 0U);
+}
+
+/*
+ * ERET
+ *     if PSTATE.EL == EL0 then UNDEFINED;
+ *     AArch64.ExceptionReturn(ELR_ELx[], SPSR_ELx[]):
+ *         SetPSTATEFromPSR(spsr);	an illegal one keeps EL and SP, and sets IL
+ *         ClearExclusiveLocal(ProcessorID());
+ *         SendEventLocal();
+ *         BranchTo(new_pc);
+ */
+static inline Std_ReturnType a64_pseudo_eret(TargetCoreType *core)
+{
+	A64PstateType pstate = A64PSTATE(core);
+	A64FlagsType flags;
+	uint64 new_pc;
+	uint64 spsr;
+
+	if (pstate.el == 0U) {
+		return a64_undefined(core);
+	}
+	new_pc = A64SysReg(core, (pstate.el == 2U) ? A64_SYSREG_ELR_EL2 : A64_SYSREG_ELR_EL1);
+	spsr = A64SysReg(core, (pstate.el == 2U) ? A64_SYSREG_SPSR_EL2 : A64_SYSREG_SPSR_EL1);
+	pstate.ss = 0U;		/* DebugExceptionReturnSS(): no software step */
+	if (a64_illegal_exception_return(core, spsr)) {
+		pstate.il = 1U;
+	}
+	else {
+		pstate.il = (uint8)((spsr >> 20U) & 1U);
+		pstate.el = (uint8)((spsr >> 2U) & 3U);
+		pstate.sp = (uint8)(spsr & 1U);
+	}
+	pstate.daif = (uint8)((spsr >> 6U) & 0xFU);
+	flags.n = (uint8)((spsr >> 31U) & 1U);
+	flags.z = (uint8)((spsr >> 30U) & 1U);
+	flags.c = (uint8)((spsr >> 29U) & 1U);
+	flags.v = (uint8)((spsr >> 28U) & 1U);
+	A64PSTATEWrite(core, pstate);
+	A64FlagsWrite(core, flags);
+	A64ClearExclusiveLocal(core);
+	A64EventRegisterWrite(core, TRUE);
+	A64BranchTo(core, new_pc);
+	return STD_E_OK;
+}
+
+#endif /* ARM_COMMON_A64_PSEUDO_EXCEPTION_H */
