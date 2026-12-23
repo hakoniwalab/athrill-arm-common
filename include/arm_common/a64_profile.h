@@ -25,6 +25,9 @@
  *   Std_ReturnType A64MemWrite(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
  *       Mem[address, size, accdesc] for size 1, 2, 4 or 8, little endian
  *       (alignment checks, translation, bus).
+ *   Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *value)
+ *       A translation table descriptor at a physical address; an error when
+ *       the memory system aborts (no exception is taken here).
  *   Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address, std_bool write)
  *       The Alignment fault of an access at that address (an error).
  *   void A64SetExclusiveMonitors(TargetCoreType *core, uint64 address, uint32 size)

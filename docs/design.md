@@ -329,13 +329,14 @@ branches are conditional:
 | `a64_pseudo_ls.h` | loads and stores of the general registers, exclusives included |
 | `a64_system.h` | the system register table's types, and what its access rules ask |
 | `a64_pseudo_exception.h` | taking an exception, ERET, SVC, HVC, SMC, BRK, aborts and alignment faults |
+| `a64_pseudo_mmu.h` | the stage 1 address translation of EL1&0 and EL2 (4 and 64 KiB granules), AT, PAR_EL1 |
 | `a64_pseudo_system.h` | MRS, MSR, SYS, SYSL and MSR (immediate) with their traps, WFI, WFE, SEV |
 
 A function returns an error when an access faults, before any register is
 written, and `STD_E_DECODE` for operands the architecture leaves UNDEFINED.
 The exception model has EL0, EL1 and EL2 with AArch64 only, and no EL3; a
-function that takes an exception returns `A64_E_EXCEPTION`. `test/test_a64.c`
-and `test/test_a64_system.c` cover every line and branch.
+function that takes an exception returns `A64_E_EXCEPTION`. `test/test_a64.c`,
+`test/test_a64_system.c` and `test/test_a64_mmu.c` cover every line and branch.
 
 `tools/generate_a64_decoder.py` generates the decoder from the same Arm data
 as the Thumb ones; `tools/rules_armv8a.py` says which features the processor

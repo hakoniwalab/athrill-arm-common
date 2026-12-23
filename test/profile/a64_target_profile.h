@@ -29,6 +29,10 @@ typedef struct {
 	std_bool event;
 	std_bool interrupt;
 	std_bool last_fault_write;
+	struct {
+		uint64 address;
+		uint64 value;
+	} descriptors[4];		/* the translation tables; an address that is not here fails */
 } TargetCoreType;
 
 static inline uint64 A64X(const TargetCoreType *core, uint32 n)
@@ -81,6 +85,19 @@ static inline Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 addr
 	(void)address;
 	core->last_fault_write = write;
 	return STD_E_INVALID;
+}
+
+static inline Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *value)
+{
+	uint32 i;
+
+	for (i = 0U; i < 4U; i++) {
+		if (core->descriptors[i].address == address) {
+			*value = core->descriptors[i].value;
+			return STD_E_OK;
+		}
+	}
+	return STD_E_SEGV;
 }
 
 static inline Std_ReturnType test_access(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type)
