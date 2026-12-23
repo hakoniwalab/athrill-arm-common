@@ -312,3 +312,29 @@ changes a register.
 context at once and lazily, escalation, the special registers, the SCS
 registers, SysTick at once against tick by tick); the target's exception
 test runs scenarios against QEMU.
+
+## A64 (Armv8-A, AArch64)
+
+A64 has its own headers beside the 32-bit ones, because its operands are 32 or
+64 bits wide, number 31 is XZR or SP depending on the instruction, and only
+branches are conditional:
+
+| Header | What |
+|---|---|
+| `a64_types.h` | flags, shift, extend and access types |
+| `a64_helpers.h` | AddWithCarry, DecodeBitMasks, ConditionHolds, CRC32, ... for N bits |
+| `a64_profile.h` | the operations a target provides in `a64_target_profile.h` |
+| `a64_pseudo_dp.h` | integer data processing |
+| `a64_pseudo_branch.h` | branches |
+| `a64_pseudo_ls.h` | loads and stores of the general registers, exclusives included |
+
+A function returns an error when an access faults, before any register is
+written, and `STD_E_DECODE` for operands the architecture leaves UNDEFINED.
+`test/test_a64.c` covers every line and branch.
+
+`tools/generate_a64_decoder.py` generates the decoder from the same Arm data
+as the Thumb ones; `tools/rules_armv8a.py` says which features the processor
+has (a Raspberry Pi 4's Cortex-A72: Armv8.0-A, floating point, SIMD, CRC32).
+`tools/crosscheck_a64_decoder.py` compares it with GNU objdump and
+llvm-objdump. First user:
+[athrill-target-armv8a](https://github.com/hakoniwalab/athrill-target-armv8a).

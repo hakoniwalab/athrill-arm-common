@@ -161,11 +161,33 @@ def encoding_test(encoding):
     return "((insn & 0x%08XU) == 0x%08XU)" % (mask, match)
 
 
-class ConditionToC:
-    """A decode condition (AST) as a C expression over insn."""
+def known_condition(node, features):
+    """TRUE or FALSE when the condition does not depend on the instruction:
+    it is a constant, or asks only for architecture features; None otherwise."""
+    kind = node["_type"]
+    if kind == "AST.Bool":
+        return node["value"]
+    if kind == "AST.Function" and node["name"] == "IsFeatureImplemented":
+        return node["arguments"][0]["value"] in features
+    if kind == "AST.UnaryOp" and node["op"] == "!":
+        value = known_condition(node["expr"], features)
+        return None if value is None else not value
+    if kind == "AST.BinaryOp" and node["op"] in ("&&", "||"):
+        values = (known_condition(node["left"], features), known_condition(node["right"], features))
+        decisive = node["op"] == "||"
+        if decisive in values:
+            return decisive
+        return None if None in values else not decisive
+    return None
 
-    def __init__(self, fields):
+
+class ConditionToC:
+    """A decode condition (AST) as a C expression over insn. features are the
+    architecture features IsFeatureImplemented() is true for."""
+
+    def __init__(self, fields, features=frozenset()):
         self.fields = fields
+        self.features = features
 
     def field(self, name, high=None, low=None):
         start, width = self.fields[name]
@@ -197,7 +219,8 @@ class ConditionToC:
         if kind == "AST.UnaryOp" and node["op"] == "!":
             return "!" + self.c(node["expr"])
         if kind == "AST.Function" and node["name"] == "IsFeatureImplemented":
-            return "0 /* %s */" % node["arguments"][0]["value"]
+            name = node["arguments"][0]["value"]
+            return "%d /* %s */" % (name in self.features, name)
         if kind == "AST.BinaryOp":
             op = node["op"]
             if op in ("&&", "||"):

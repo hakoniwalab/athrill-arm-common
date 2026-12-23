@@ -1,0 +1,49 @@
+/*
+ * Types of the A64 pseudo-code (Armv8-A, AArch64 state).
+ */
+#ifndef ARM_COMMON_A64_TYPES_H
+#define ARM_COMMON_A64_TYPES_H
+
+#include "std_types.h"
+#include "std_errno.h"
+
+/* PSTATE.N, Z, C, V */
+typedef struct {
+	uint8 n;
+	uint8 z;
+	uint8 c;
+	uint8 v;
+} A64FlagsType;
+
+/* ShiftType: the encoding of the shift field */
+typedef enum {
+	A64ShiftType_LSL = 0,
+	A64ShiftType_LSR = 1,
+	A64ShiftType_ASR = 2,
+	A64ShiftType_ROR = 3,
+} A64ShiftType;
+
+/* ExtendType: the encoding of the option field */
+typedef enum {
+	A64ExtendType_UXTB = 0,
+	A64ExtendType_UXTH = 1,
+	A64ExtendType_UXTW = 2,
+	A64ExtendType_UXTX = 3,
+	A64ExtendType_SXTB = 4,
+	A64ExtendType_SXTH = 5,
+	A64ExtendType_SXTW = 6,
+	A64ExtendType_SXTX = 7,
+} A64ExtendType;
+
+/* How an instruction accesses memory (the pseudo-code's access descriptor) */
+typedef enum {
+	A64AccessType_NORMAL = 0,	/* LDR, STR and the like */
+	A64AccessType_UNPRIV,		/* LDTR, STTR: as EL0 */
+	A64AccessType_ORDERED,		/* LDAR, STLR: aligned */
+	A64AccessType_EXCLUSIVE,	/* LDXR, STXR and their ordered forms: aligned */
+} A64AccessType;
+
+#define A64_REG_ZR 31U		/* register number 31: XZR, or SP where the instruction says so */
+#define A64_REG_LR 30U
+
+#endif /* ARM_COMMON_A64_TYPES_H */
