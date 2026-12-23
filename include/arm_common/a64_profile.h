@@ -8,6 +8,9 @@
  *   uint64 A64X(const TargetCoreType *core, uint32 n)
  *   void A64XWrite(TargetCoreType *core, uint32 n, uint64 value)
  *       X[n, 64] for n = 0..30. Number 31 does not reach the target.
+ *   A64VectorType A64V(const TargetCoreType *core, uint32 n)
+ *   void A64VWrite(TargetCoreType *core, uint32 n, A64VectorType value)
+ *       V[n, 128] for n = 0..31.
  *   uint64 A64SP(const TargetCoreType *core)
  *   void A64SPWrite(TargetCoreType *core, uint64 value)
  *       The current stack pointer.

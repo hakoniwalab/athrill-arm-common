@@ -14,22 +14,6 @@
 #include "arm_pseudo_fp_move.h"
 #include "arm_fp.h"
 
-typedef enum {
-	ArmFPOp_VADD = 0,
-	ArmFPOp_VSUB,
-	ArmFPOp_VMUL,
-	ArmFPOp_VNMUL,
-	ArmFPOp_VMLA,
-	ArmFPOp_VMLS,
-	ArmFPOp_VNMLA,
-	ArmFPOp_VNMLS,
-	ArmFPOp_VDIV,
-	ArmFPOp_VFMA,
-	ArmFPOp_VFMS,
-	ArmFPOp_VFNMA,
-	ArmFPOp_VFNMS,
-} ArmFPOp;
-
 #include "arm_fp_host.h"
 
 /*

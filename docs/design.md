@@ -327,6 +327,11 @@ branches are conditional:
 | `a64_pseudo_dp.h` | integer data processing |
 | `a64_pseudo_branch.h` | branches |
 | `a64_pseudo_ls.h` | loads and stores of the general registers, exclusives included |
+| `a64_fp.h` | what A64 has beyond `arm_fp.h`: 64-bit integers, FMULX, the estimates and their steps; the host's arithmetic where it gives the same result |
+| `a64_vector.h` | elements of a SIMD register, and the operations on them |
+| `a64_pseudo_fp.h` | scalar floating point; the check that it is enabled |
+| `a64_pseudo_simd.h` | SIMD: arithmetic on integers and floating-point numbers, moves and permutations |
+| `a64_pseudo_simd_ls.h` | loads and stores of the SIMD&FP registers, LD1 to LD4 and ST1 to ST4 included |
 | `a64_system.h` | the system register table's types, and what its access rules ask |
 | `a64_pseudo_exception.h` | taking an exception, ERET, SVC, HVC, SMC, BRK, aborts and alignment faults |
 | `a64_pseudo_mmu.h` | the stage 1 address translation of EL1&0 and EL2 (4 and 64 KiB granules), AT, PAR_EL1 |
@@ -338,7 +343,9 @@ A function returns an error when an access faults, before any register is
 written, and `STD_E_DECODE` for operands the architecture leaves UNDEFINED.
 The exception model has EL0, EL1 and EL2 with AArch64 only, and no EL3; a
 function that takes an exception returns `A64_E_EXCEPTION`. `test/test_a64*.c`
-cover every line and branch.
+cover every line and branch of the integer and system instructions, and every
+function of the floating-point and SIMD ones, whose values the target compares
+with QEMU and a processor.
 
 `arm_gicv2.h` is the interrupt controller GIC-400 as Non-secure software sees
 it: the state, the registers and the choice of the interrupt for up to eight

@@ -23,11 +23,10 @@
  * precision, where the product is exact. Double-precision fused
  * multiply-adds are declined.
  *
- * This header is included by arm_pseudo_fp_arith.h after ArmFPOp. The host
- * code must not contract a * b + c into a fused operation (VMLA rounds the
- * product, TwoSum needs every rounding): contraction is turned off here.
- * The host's fma()/fmaf() must be correctly rounded (a hardware FMA, or the
- * C library's exact one).
+ * The host code must not contract a * b + c into a fused operation (VMLA
+ * rounds the product, TwoSum needs every rounding): contraction is turned off
+ * here. The host's fma()/fmaf() must be correctly rounded (a hardware FMA, or
+ * the C library's exact one).
  */
 #ifndef ARM_COMMON_ARM_FP_HOST_H
 #define ARM_COMMON_ARM_FP_HOST_H
@@ -35,6 +34,23 @@
 #include <math.h>
 #include <string.h>
 #include "arm_fp.h"
+
+/* The operations; arm_pseudo_fp_arith.h describes them. */
+typedef enum {
+	ArmFPOp_VADD = 0,
+	ArmFPOp_VSUB,
+	ArmFPOp_VMUL,
+	ArmFPOp_VNMUL,
+	ArmFPOp_VMLA,
+	ArmFPOp_VMLS,
+	ArmFPOp_VNMLA,
+	ArmFPOp_VNMLS,
+	ArmFPOp_VDIV,
+	ArmFPOp_VFMA,
+	ArmFPOp_VFMS,
+	ArmFPOp_VFNMA,
+	ArmFPOp_VFNMS,
+} ArmFPOp;
 
 #if defined(__clang__)
 #pragma clang fp contract(off)

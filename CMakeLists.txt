@@ -139,6 +139,24 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME a64-mmu COMMAND test_a64_mmu)
 
+  # The scalar floating-point instructions of A64.
+  add_executable(test_a64_fp test/test_a64_fp.c)
+  target_link_libraries(test_a64_fp PRIVATE athrill_arm_common m)
+  target_include_directories(test_a64_fp PRIVATE test/profile)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(test_a64_fp PRIVATE -Wall -Wextra -Werror)
+  endif()
+  add_test(NAME a64-fp COMMAND test_a64_fp)
+
+  # The SIMD instructions of A64, and the loads and stores of their registers.
+  add_executable(test_a64_simd test/test_a64_simd.c)
+  target_link_libraries(test_a64_simd PRIVATE athrill_arm_common m)
+  target_include_directories(test_a64_simd PRIVATE test/profile)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(test_a64_simd PRIVATE -Wall -Wextra -Werror)
+  endif()
+  add_test(NAME a64-simd COMMAND test_a64_simd)
+
   add_executable(test_a64_interrupt test/test_a64_interrupt.c)
   target_link_libraries(test_a64_interrupt PRIVATE athrill_arm_common)
   target_include_directories(test_a64_interrupt PRIVATE test/profile)
@@ -163,7 +181,7 @@ if(BUILD_TESTING)
   add_test(NAME gicv2 COMMAND test_gicv2)
 
   if(ATHRILL_ARM_COMMON_COVERAGE)
-    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_a64 test_a64_system test_a64_mmu test_a64_interrupt test_a64_timer test_gicv2)
+    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_a64 test_a64_system test_a64_mmu test_a64_interrupt test_a64_timer test_a64_fp test_a64_simd test_gicv2)
       target_compile_options(${t} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0)
       target_link_options(${t} PRIVATE -fprofile-instr-generate)
     endforeach()

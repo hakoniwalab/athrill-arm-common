@@ -13,6 +13,7 @@
 
 typedef struct {
 	uint64 x[31];
+	A64VectorType v[32];
 	uint64 sp;
 	uint64 pc;
 	uint64 next_pc;
@@ -45,6 +46,16 @@ static inline uint64 A64X(const TargetCoreType *core, uint32 n)
 static inline void A64XWrite(TargetCoreType *core, uint32 n, uint64 value)
 {
 	core->x[n] = value;
+}
+
+static inline A64VectorType A64V(const TargetCoreType *core, uint32 n)
+{
+	return core->v[n];
+}
+
+static inline void A64VWrite(TargetCoreType *core, uint32 n, A64VectorType value)
+{
+	core->v[n] = value;
 }
 
 static inline uint64 A64SP(const TargetCoreType *core)
