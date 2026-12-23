@@ -350,14 +350,16 @@ static void test_waits(void)
 	CHECK(a64_pseudo_wfe(&core), A64_E_EXCEPTION);
 	CHECK_TAKEN(1U, 0x07E00001U, PC, 0x400U);
 	core = core_at(0U);
-	core.interrupt = TRUE;
+	core.interrupt_lines = A64_INTERRUPT_IRQ;
 	CHECK(a64_pseudo_wfi(&core), STD_E_OK);
+	CHECK(core.waiting, FALSE);
 	CHECK(a64_pseudo_sev(&core), STD_E_OK);
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
 	CHECK(core.event, FALSE);
-	core.interrupt = FALSE;
+	core.interrupt_lines = 0U;
 	REG(SCTLR_EL1) = A64_SCTLR_NTWI | A64_SCTLR_NTWE;
 	CHECK(a64_pseudo_wfi(&core), STD_E_OK);
+	CHECK(core.waiting, TRUE);
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
 	REG(HCR_EL2) = A64_HCR_TWI;
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);

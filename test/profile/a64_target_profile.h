@@ -27,7 +27,9 @@ typedef struct {
 	uint64 sysreg[A64_SYSREG_NUM];
 	std_bool system_fails;		/* A64SystemRead() and A64SystemWrite() */
 	std_bool event;
-	std_bool interrupt;
+	uint32 interrupt_lines;
+	std_bool waiting;		/* A64WaitForInterrupt() */
+	uint64 counter;			/* the system counter */
 	std_bool last_fault_write;
 	struct {
 		uint64 address;
@@ -207,9 +209,19 @@ static inline void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
 	core->event = set;
 }
 
-static inline std_bool A64InterruptPending(const TargetCoreType *core)
+static inline uint32 A64InterruptLines(const TargetCoreType *core)
 {
-	return core->interrupt;
+	return core->interrupt_lines;
+}
+
+static inline void A64WaitForInterrupt(TargetCoreType *core)
+{
+	core->waiting = TRUE;
+}
+
+static inline uint64 A64PhysicalCounter(const TargetCoreType *core)
+{
+	return core->counter;
 }
 
 #endif
