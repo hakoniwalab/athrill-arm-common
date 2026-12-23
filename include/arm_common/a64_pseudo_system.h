@@ -5,7 +5,7 @@
 #ifndef ARM_COMMON_A64_PSEUDO_SYSTEM_H
 #define ARM_COMMON_A64_PSEUDO_SYSTEM_H
 
-#include "a64_pseudo_exception.h"
+#include "a64_pseudo_interrupt.h"
 
 #define A64_ISS_COND_ALWAYS 0x01E00000U	/* ISS.CV = 1, ISS.COND = '1110' */
 
@@ -195,15 +195,20 @@ static inline Std_ReturnType a64_check_wfx_trap(TargetCoreType *core, std_bool w
 }
 
 /*
- * WFI: if !InterruptPending() then the traps, then WaitForInterrupt(), which
- * may end at any time and does so at once here.
+ * WFI: if !InterruptPending() then the traps, then WaitForInterrupt()
  */
 static inline Std_ReturnType a64_pseudo_wfi(TargetCoreType *core)
 {
-	if (A64InterruptPending(core)) {
+	Std_ReturnType err;
+
+	if (a64_interrupt_pending(core)) {
 		return STD_E_OK;
 	}
-	return a64_check_wfx_trap(core, FALSE);
+	err = a64_check_wfx_trap(core, FALSE);
+	if (err == STD_E_OK) {
+		A64WaitForInterrupt(core);
+	}
+	return err;
 }
 
 /*

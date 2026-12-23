@@ -52,8 +52,12 @@
  *   std_bool A64EventRegister(const TargetCoreType *core)
  *   void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
  *       The event register of WFE.
- *   std_bool A64InterruptPending(const TargetCoreType *core)
- *       An interrupt that ends a WFI is pending.
+ *   uint32 A64InterruptLines(const TargetCoreType *core)
+ *       The physical interrupts that are pending, as bits of PSTATE.<A,I,F>.
+ *   void A64WaitForInterrupt(TargetCoreType *core)
+ *       WFI waits: the target may stop the core until a64_interrupt_pending().
+ *   uint64 A64PhysicalCounter(const TargetCoreType *core)
+ *       The system counter's value now (CNTPCT_EL0).
  *
  * An operation that faults returns an error; the pseudo-code stops there and
  * returns it. The pseudo-code itself returns STD_E_DECODE for an UNDEFINED
