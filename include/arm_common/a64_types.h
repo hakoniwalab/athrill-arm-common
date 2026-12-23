@@ -15,6 +15,11 @@ typedef struct {
 	uint8 v;
 } A64FlagsType;
 
+/* A SIMD&FP register: bits 63:0 and 127:64 */
+typedef struct {
+	uint64 part[2];
+} A64VectorType;
+
 /* ShiftType: the encoding of the shift field */
 typedef enum {
 	A64ShiftType_LSL = 0,
