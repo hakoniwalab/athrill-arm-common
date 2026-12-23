@@ -87,7 +87,7 @@ if(BUILD_TESTING)
 
   # The floating-point instructions around arm_fp.h.
   add_executable(test_pseudo_fp_instr test/test_pseudo_fp_instr.c)
-  target_link_libraries(test_pseudo_fp_instr PRIVATE athrill_arm_common)
+  target_link_libraries(test_pseudo_fp_instr PRIVATE athrill_arm_common m)
   target_include_directories(test_pseudo_fp_instr PRIVATE test/profile)
   if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(test_pseudo_fp_instr PRIVATE -Wall -Wextra -Werror)
