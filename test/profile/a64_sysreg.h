@@ -1,0 +1,34 @@
+/*
+ * The system registers of the tests: the ones the pseudo-code itself uses,
+ * and two more for the access rules. The targets have the generated file.
+ */
+#ifndef A64_SYSREG_H
+#define A64_SYSREG_H
+
+typedef enum {
+	A64_SYSREG_SCTLR_EL1 = 0,
+	A64_SYSREG_HCR_EL2,
+	A64_SYSREG_MDCR_EL2,
+	A64_SYSREG_ESR_EL1,
+	A64_SYSREG_ESR_EL2,
+	A64_SYSREG_FAR_EL1,
+	A64_SYSREG_FAR_EL2,
+	A64_SYSREG_ELR_EL1,
+	A64_SYSREG_ELR_EL2,
+	A64_SYSREG_SPSR_EL1,
+	A64_SYSREG_SPSR_EL2,
+	A64_SYSREG_VBAR_EL1,
+	A64_SYSREG_VBAR_EL2,
+	A64_SYSREG_NZCV,
+	A64_SYSREG_DAIF,
+	A64_SYSREG_CurrentEL,
+	A64_SYSREG_SPSel,
+	A64_SYSREG_MIDR_EL1,
+	A64_SYSREG_VPIDR_EL2,
+	A64_SYSREG_NUM,
+	A64_SYSOP_PSTATE_SPSel = A64_SYSREG_NUM,
+	A64_SYSOP_PSTATE_DAIFSet,
+	A64_SYSOP_PSTATE_DAIFClr,
+} A64SystemId;
+
+#endif

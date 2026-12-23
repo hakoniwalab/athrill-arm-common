@@ -6,6 +6,7 @@
 #define TEST_A64_TARGET_PROFILE_H
 
 #include "arm_common/a64_types.h"
+#include "a64_sysreg.h"
 
 #define TEST_MEMORY 0x1000U
 #define TEST_MEMORY_SIZE 64U
@@ -22,6 +23,12 @@ typedef struct {
 	A64AccessType last_type;
 	std_bool monitor;
 	uint32 monitor_size;
+	A64PstateType pstate;
+	uint64 sysreg[A64_SYSREG_NUM];
+	std_bool system_fails;		/* A64SystemRead() and A64SystemWrite() */
+	std_bool event;
+	std_bool interrupt;
+	std_bool last_fault_write;
 } TargetCoreType;
 
 static inline uint64 A64X(const TargetCoreType *core, uint32 n)
@@ -69,10 +76,10 @@ static inline Std_ReturnType A64CheckSPAlignment(TargetCoreType *core)
 	return ((core->sp & 15U) != 0U) ? STD_E_SEGV : STD_E_OK;
 }
 
-static inline Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address)
+static inline Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address, std_bool write)
 {
-	(void)core;
 	(void)address;
+	core->last_fault_write = write;
 	return STD_E_INVALID;
 }
 
@@ -133,6 +140,59 @@ static inline std_bool A64ExclusiveMonitorsPass(TargetCoreType *core, uint64 add
 static inline void A64ClearExclusiveLocal(TargetCoreType *core)
 {
 	core->monitor = FALSE;
+}
+
+static inline A64PstateType A64PSTATE(const TargetCoreType *core)
+{
+	return core->pstate;
+}
+
+static inline void A64PSTATEWrite(TargetCoreType *core, A64PstateType pstate)
+{
+	core->pstate = pstate;
+}
+
+static inline uint64 A64SysReg(const TargetCoreType *core, uint32 id)
+{
+	return core->sysreg[id];
+}
+
+static inline void A64SysRegWrite(TargetCoreType *core, uint32 id, uint64 value)
+{
+	core->sysreg[id] = value;
+}
+
+static inline Std_ReturnType A64SystemRead(TargetCoreType *core, uint32 id, uint64 *value)
+{
+	if (core->system_fails) {
+		return STD_E_EXEC;
+	}
+	*value = core->sysreg[id];
+	return STD_E_OK;
+}
+
+static inline Std_ReturnType A64SystemWrite(TargetCoreType *core, uint32 id, uint64 value)
+{
+	if (core->system_fails) {
+		return STD_E_EXEC;
+	}
+	core->sysreg[id] = value;
+	return STD_E_OK;
+}
+
+static inline std_bool A64EventRegister(const TargetCoreType *core)
+{
+	return core->event;
+}
+
+static inline void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
+{
+	core->event = set;
+}
+
+static inline std_bool A64InterruptPending(const TargetCoreType *core)
+{
+	return core->interrupt;
 }
 
 #endif

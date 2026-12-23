@@ -327,14 +327,21 @@ branches are conditional:
 | `a64_pseudo_dp.h` | integer data processing |
 | `a64_pseudo_branch.h` | branches |
 | `a64_pseudo_ls.h` | loads and stores of the general registers, exclusives included |
+| `a64_system.h` | the system register table's types, and what its access rules ask |
+| `a64_pseudo_exception.h` | taking an exception, ERET, SVC, HVC, SMC, BRK, aborts and alignment faults |
+| `a64_pseudo_system.h` | MRS, MSR, SYS, SYSL and MSR (immediate) with their traps, WFI, WFE, SEV |
 
 A function returns an error when an access faults, before any register is
 written, and `STD_E_DECODE` for operands the architecture leaves UNDEFINED.
-`test/test_a64.c` covers every line and branch.
+The exception model has EL0, EL1 and EL2 with AArch64 only, and no EL3; a
+function that takes an exception returns `A64_E_EXCEPTION`. `test/test_a64.c`
+and `test/test_a64_system.c` cover every line and branch.
 
 `tools/generate_a64_decoder.py` generates the decoder from the same Arm data
 as the Thumb ones; `tools/rules_armv8a.py` says which features the processor
 has (a Raspberry Pi 4's Cortex-A72: Armv8.0-A, floating point, SIMD, CRC32).
 `tools/crosscheck_a64_decoder.py` compares it with GNU objdump and
-llvm-objdump. First user:
+llvm-objdump. `tools/generate_a64_sysreg.py` generates the system registers from the same
+package's `Registers.json`: encodings, defined bits, and each access rule as a
+C function. First user:
 [athrill-target-armv8a](https://github.com/hakoniwalab/athrill-target-armv8a).

@@ -43,6 +43,22 @@ typedef enum {
 	A64AccessType_EXCLUSIVE,	/* LDXR, STXR and their ordered forms: aligned */
 } A64AccessType;
 
+/* PSTATE without the condition flags */
+typedef struct {
+	uint8 el;	/* 0 to 2 */
+	uint8 sp;	/* 0: SP_EL0, 1: the exception level's own stack pointer */
+	uint8 daif;	/* the masks: D = 8, A = 4, I = 2, F = 1 */
+	uint8 il;	/* Illegal Execution state */
+	uint8 ss;	/* software step */
+} A64PstateType;
+
+/*
+ * An instruction that takes an exception returns this instead of STD_E_OK.
+ * The core is in the state of the handler's first instruction then, its
+ * address given to A64BranchTo().
+ */
+#define A64_E_EXCEPTION 8U	/* after the core's STD_E_ values */
+
 #define A64_REG_ZR 31U		/* register number 31: XZR, or SP where the instruction says so */
 #define A64_REG_LR 30U
 
