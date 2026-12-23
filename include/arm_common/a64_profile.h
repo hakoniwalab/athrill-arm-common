@@ -1,0 +1,82 @@
+/*
+ * The A64 profile interface: how the A64 pseudo-code reaches the processor.
+ *
+ * A target provides "a64_target_profile.h" on its include path, which
+ * defines TargetCoreType and the operations below (static inline, so they
+ * fold into the pseudo-code).
+ *
+ *   uint64 A64X(const TargetCoreType *core, uint32 n)
+ *   void A64XWrite(TargetCoreType *core, uint32 n, uint64 value)
+ *       X[n, 64] for n = 0..30. Number 31 does not reach the target.
+ *   uint64 A64SP(const TargetCoreType *core)
+ *   void A64SPWrite(TargetCoreType *core, uint64 value)
+ *       The current stack pointer.
+ *   uint64 A64PC(const TargetCoreType *core)
+ *       The address of this instruction.
+ *   void A64BranchTo(TargetCoreType *core, uint64 address)
+ *       BranchTo(): the address of the next instruction. Without it, the next
+ *       instruction is the following one.
+ *   A64FlagsType A64Flags(const TargetCoreType *core)
+ *   void A64FlagsWrite(TargetCoreType *core, A64FlagsType flags)
+ *       PSTATE.N, Z, C, V.
+ *   Std_ReturnType A64CheckSPAlignment(TargetCoreType *core)
+ *       CheckSPAlignment(), before a memory access with SP as its base.
+ *   Std_ReturnType A64MemRead(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 *value)
+ *   Std_ReturnType A64MemWrite(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
+ *       Mem[address, size, accdesc] for size 1, 2, 4 or 8, little endian
+ *       (alignment checks, translation, bus).
+ *   Std_ReturnType A64AlignmentFault(TargetCoreType *core, uint64 address)
+ *       The Alignment fault of an access at that address (an error).
+ *   void A64SetExclusiveMonitors(TargetCoreType *core, uint64 address, uint32 size)
+ *   std_bool A64ExclusiveMonitorsPass(TargetCoreType *core, uint64 address, uint32 size)
+ *   void A64ClearExclusiveLocal(TargetCoreType *core)
+ *       The exclusive monitors, size up to 16.
+ *
+ * An operation that faults returns an error; the pseudo-code stops there and
+ * returns it. The pseudo-code itself returns STD_E_DECODE for an UNDEFINED
+ * combination of operands.
+ */
+#ifndef ARM_COMMON_A64_PROFILE_H
+#define ARM_COMMON_A64_PROFILE_H
+
+#include "a64_helpers.h"
+#include "a64_target_profile.h"
+
+/* X[n, N] with XZR for number 31 */
+static inline uint64 A64XZR(const TargetCoreType *core, uint32 n, uint32 N)
+{
+	if (n == A64_REG_ZR) {
+		return 0U;
+	}
+	return A64X(core, n) & A64Ones(N);
+}
+
+/* X[n, N] = value (zero-extended to 64 bits), ignored for XZR */
+static inline void A64XZRWrite(TargetCoreType *core, uint32 n, uint32 N, uint64 value)
+{
+	if (n != A64_REG_ZR) {
+		A64XWrite(core, n, value & A64Ones(N));
+	}
+}
+
+/* if n == 31 then SP[]<N-1:0> else X[n, N] */
+static inline uint64 A64XSP(const TargetCoreType *core, uint32 n, uint32 N)
+{
+	if (n == A64_REG_ZR) {
+		return A64SP(core) & A64Ones(N);
+	}
+	return A64X(core, n) & A64Ones(N);
+}
+
+/* if d == 31 then SP[] = ZeroExtend(value, 64) else X[d, N] = value */
+static inline void A64XSPWrite(TargetCoreType *core, uint32 d, uint32 N, uint64 value)
+{
+	if (d == A64_REG_ZR) {
+		A64SPWrite(core, value & A64Ones(N));
+	}
+	else {
+		A64XWrite(core, d, value & A64Ones(N));
+	}
+}
+
+#endif /* ARM_COMMON_A64_PROFILE_H */
