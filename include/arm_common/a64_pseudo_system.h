@@ -213,19 +213,32 @@ static inline Std_ReturnType a64_pseudo_wfi(TargetCoreType *core)
 
 /*
  * WFE: if IsEventRegisterSet() then ClearEventRegister(); else the traps,
- * then WaitForEvent(), which may end at any time and does so at once here.
+ * then WaitForEvent()
  */
 static inline Std_ReturnType a64_pseudo_wfe(TargetCoreType *core)
 {
+	Std_ReturnType err;
+
 	if (A64EventRegister(core)) {
 		A64EventRegisterWrite(core, FALSE);
 		return STD_E_OK;
 	}
-	return a64_check_wfx_trap(core, TRUE);
+	err = a64_check_wfx_trap(core, TRUE);
+	if (err == STD_E_OK) {
+		A64WaitForEvent(core);
+	}
+	return err;
 }
 
-/* SEV and SEVL: EventRegisterSet(); on one core they are the same. */
+/* SEV: SendEvent(), to every PE */
 static inline Std_ReturnType a64_pseudo_sev(TargetCoreType *core)
+{
+	A64SendEvent(core);
+	return STD_E_OK;
+}
+
+/* SEVL: SendEventLocal() */
+static inline Std_ReturnType a64_pseudo_sevl(TargetCoreType *core)
 {
 	A64EventRegisterWrite(core, TRUE);
 	return STD_E_OK;

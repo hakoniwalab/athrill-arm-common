@@ -55,6 +55,10 @@
  *   std_bool A64EventRegister(const TargetCoreType *core)
  *   void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
  *       The event register of WFE.
+ *   void A64SendEvent(TargetCoreType *core)
+ *       SEV: sets the event register of every core, this one included.
+ *   void A64WaitForEvent(TargetCoreType *core)
+ *       WFE waits: the target may let the core go on at any time.
  *   uint32 A64InterruptLines(const TargetCoreType *core)
  *       The physical interrupts that are pending, as bits of PSTATE.<A,I,F>.
  *   void A64WaitForInterrupt(TargetCoreType *core)

@@ -354,13 +354,20 @@ static void test_waits(void)
 	CHECK(a64_pseudo_wfi(&core), STD_E_OK);
 	CHECK(core.waiting, FALSE);
 	CHECK(a64_pseudo_sev(&core), STD_E_OK);
+	CHECK(core.events_sent, 1U);
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
 	CHECK(core.event, FALSE);
+	CHECK(a64_pseudo_sevl(&core), STD_E_OK);
+	CHECK(core.events_sent, 1U);		/* this core only */
+	CHECK(core.event, TRUE);
+	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
+	CHECK(core.event_waits, 0U);		/* there was an event */
 	core.interrupt_lines = 0U;
 	REG(SCTLR_EL1) = A64_SCTLR_NTWI | A64_SCTLR_NTWE;
 	CHECK(a64_pseudo_wfi(&core), STD_E_OK);
 	CHECK(core.waiting, TRUE);
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
+	CHECK(core.event_waits, 1U);
 	REG(HCR_EL2) = A64_HCR_TWI;
 	CHECK(a64_pseudo_wfe(&core), STD_E_OK);
 	CHECK(a64_pseudo_wfi(&core), A64_E_EXCEPTION);
@@ -369,6 +376,7 @@ static void test_waits(void)
 	core = core_at(1U);
 	REG(HCR_EL2) = A64_HCR_TWE;
 	CHECK(a64_pseudo_wfe(&core), A64_E_EXCEPTION);
+	CHECK(core.event_waits, 0U);
 	CHECK_TAKEN(2U, 0x07E00001U, PC, 0x400U);
 }
 
