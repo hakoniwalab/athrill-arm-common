@@ -28,6 +28,8 @@ typedef struct {
 	uint64 sysreg[A64_SYSREG_NUM];
 	std_bool system_fails;		/* A64SystemRead() and A64SystemWrite() */
 	std_bool event;
+	uint32 events_sent;	/* by SEV */
+	uint32 event_waits;	/* of WFE */
 	uint32 interrupt_lines;
 	std_bool waiting;		/* A64WaitForInterrupt() */
 	uint64 counter;			/* the system counter */
@@ -218,6 +220,17 @@ static inline std_bool A64EventRegister(const TargetCoreType *core)
 static inline void A64EventRegisterWrite(TargetCoreType *core, std_bool set)
 {
 	core->event = set;
+}
+
+static inline void A64SendEvent(TargetCoreType *core)
+{
+	core->event = TRUE;
+	core->events_sent++;
+}
+
+static inline void A64WaitForEvent(TargetCoreType *core)
+{
+	core->event_waits++;
 }
 
 static inline uint32 A64InterruptLines(const TargetCoreType *core)
