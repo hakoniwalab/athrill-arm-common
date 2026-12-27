@@ -198,6 +198,11 @@ static inline Std_ReturnType a64_pseudo_simd_ls_pair(TargetCoreType *core, const
 	return STD_E_OK;
 }
 
+static inline uint32 A64StructureRegister(uint32 first, uint32 repeat, uint32 element, uint32 step)
+{
+	return (first + repeat + element * step) % 32U;
+}
+
 /* One element of V[t] to or from memory; the register's other elements stay */
 static inline Std_ReturnType A64ElementTransfer(TargetCoreType *core, std_bool load, uint64 address, uint32 t, uint32 e,
 	uint32 esize)
@@ -280,7 +285,7 @@ static inline Std_ReturnType a64_pseudo_simd_ls_multiple(TargetCoreType *core, c
 	for (r = 0U; r < in->repeat; r++) {
 		for (e = 0U; e < elements; e++) {
 			for (s = 0U; s < in->selem; s++) {
-				tt = (in->t + r + s) % 32U;
+				tt = A64StructureRegister(in->t, r, s, 1U);
 				err = A64ElementTransfer(core, in->load, base + offset, tt, e, esize);
 				if (err != STD_E_OK) {
 					return err;

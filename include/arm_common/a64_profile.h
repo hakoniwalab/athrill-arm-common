@@ -45,6 +45,10 @@
  *   void A64PSTATEWrite(TargetCoreType *core, A64PstateType pstate)
  *       PSTATE without the flags. A write that changes EL or SP changes the
  *       current stack pointer.
+ *   std_bool A64AArch32EL0(const TargetCoreType *core)
+ *       Whether ERET may select AArch32 User state.
+ *   uint32 A64InstructionLength(const TargetCoreType *core)
+ *       The length in bytes for an exception reporting the instruction's size.
  *   uint64 A64SysReg(const TargetCoreType *core, uint32 id)
  *   void A64SysRegWrite(TargetCoreType *core, uint32 id, uint64 value)
  *       The register's stored value, without any access rule or effect.

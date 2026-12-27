@@ -1,6 +1,6 @@
 /*
  * Pseudo-code of the dual and multiple load and store instructions (LDRD,
- * STRD; LDM, LDMDB, STM, STMDB, and PUSH and POP, which are STMDB and LDM
+ * STRD; LDM, STM and their addressing modes, and PUSH and POP, which are STMDB and LDM
  * on SP with write-back).
  */
 #ifndef ARM_COMMON_ARM_PSEUDO_MULTIPLE_H
@@ -23,6 +23,23 @@ typedef struct {
 	bool wback;
 } arm_ls_dual_input_type;
 
+/* MemA[address,4] and MemA[address+4,4] */
+#ifndef ARM_PROFILE_DUAL_ACCESS
+static inline Std_ReturnType ArmDualRead(TargetCoreType *core, uint32 address, uint32 *data, uint32 *data2)
+{
+	Std_ReturnType err = ArmMemA_R(core, address, 4U, data);
+
+	return (err != STD_E_OK) ? err : ArmMemA_R(core, address + 4U, 4U, data2);
+}
+
+static inline Std_ReturnType ArmDualWrite(TargetCoreType *core, uint32 address, uint32 data, uint32 data2)
+{
+	Std_ReturnType err = ArmMemA_W(core, address, 4U, data);
+
+	return (err != STD_E_OK) ? err : ArmMemA_W(core, address + 4U, 4U, data2);
+}
+#endif
+
 /*
  * LDRD (immediate)
  *     if ConditionPassed() then
@@ -44,11 +61,7 @@ static inline Std_ReturnType arm_pseudo_ldrd_imm(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemA_R(core, out->address, 4U, &data);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_R(core, out->address + 4U, 4U, &data2);
+	err = ArmDualRead(core, out->address, &data, &data2);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -77,11 +90,7 @@ static inline Std_ReturnType arm_pseudo_ldrd_lit(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	out->address = in->add ? (base + in->imm32) : (base - in->imm32);
-	err = ArmMemA_R(core, out->address, 4U, &data);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_R(core, out->address + 4U, 4U, &data2);
+	err = ArmDualRead(core, out->address, &data, &data2);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -109,11 +118,7 @@ static inline Std_ReturnType arm_pseudo_strd_imm(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemA_W(core, out->address, 4U, in->Rt.regData);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_W(core, out->address + 4U, 4U, in->Rt2.regData);
+	err = ArmDualWrite(core, out->address, in->Rt.regData, in->Rt2.regData);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -207,6 +212,35 @@ static inline bool ArmMultipleBegin(const TargetCoreType *core, const arm_ls_mul
 	return out->passed;
 }
 
+/* A32 increment-before and decrement-after start one word above the
+ * corresponding increment-after and decrement-before addresses. */
+static inline Std_ReturnType ArmMultipleTransfer(TargetCoreType *core, const arm_ls_multiple_input_type *in,
+	bool load, bool increment, bool before, arm_ls_output_type *out)
+{
+	uint32 size;
+	uint32 updated;
+	Std_ReturnType err;
+
+	if (!ArmMultipleBegin(core, in, out)) {
+		return STD_E_OK;
+	}
+	size = 4U * BitCount(in->registers);
+	updated = increment ? in->Rn.regData + size : in->Rn.regData - size;
+	out->address = increment ? in->Rn.regData : updated;
+	if (increment == before) {
+		out->address += 4U;
+	}
+	if (load) {
+		return ArmLoadMultiple(core, in, out->address, updated, out);
+	}
+	err = ArmStoreMultiple(core, in, out->address);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	ArmLoadStoreWriteBack(core, in->wback, in->Rn.regId, updated, out);
+	return STD_E_OK;
+}
+
 /*
  * LDM / LDMIA / LDMFD (and POP)
  *     if ConditionPassed() then
@@ -216,14 +250,7 @@ static inline bool ArmMultipleBegin(const TargetCoreType *core, const arm_ls_mul
  */
 static inline Std_ReturnType arm_pseudo_ldm(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
 {
-	uint32 size;
-
-	if (!ArmMultipleBegin(core, in, out)) {
-		return STD_E_OK;
-	}
-	size = 4U * BitCount(in->registers);
-	out->address = in->Rn.regData;
-	return ArmLoadMultiple(core, in, out->address, in->Rn.regData + size, out);
+	return ArmMultipleTransfer(core, in, TRUE, TRUE, FALSE, out);
 }
 
 /*
@@ -235,14 +262,7 @@ static inline Std_ReturnType arm_pseudo_ldm(TargetCoreType *core, const arm_ls_m
  */
 static inline Std_ReturnType arm_pseudo_ldmdb(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
 {
-	uint32 size;
-
-	if (!ArmMultipleBegin(core, in, out)) {
-		return STD_E_OK;
-	}
-	size = 4U * BitCount(in->registers);
-	out->address = in->Rn.regData - size;
-	return ArmLoadMultiple(core, in, out->address, in->Rn.regData - size, out);
+	return ArmMultipleTransfer(core, in, TRUE, FALSE, TRUE, out);
 }
 
 /*
@@ -254,20 +274,7 @@ static inline Std_ReturnType arm_pseudo_ldmdb(TargetCoreType *core, const arm_ls
  */
 static inline Std_ReturnType arm_pseudo_stm(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
 {
-	uint32 size;
-	Std_ReturnType err;
-
-	if (!ArmMultipleBegin(core, in, out)) {
-		return STD_E_OK;
-	}
-	size = 4U * BitCount(in->registers);
-	out->address = in->Rn.regData;
-	err = ArmStoreMultiple(core, in, out->address);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	ArmLoadStoreWriteBack(core, in->wback, in->Rn.regId, in->Rn.regData + size, out);
-	return STD_E_OK;
+	return ArmMultipleTransfer(core, in, FALSE, TRUE, FALSE, out);
 }
 
 /*
@@ -279,20 +286,27 @@ static inline Std_ReturnType arm_pseudo_stm(TargetCoreType *core, const arm_ls_m
  */
 static inline Std_ReturnType arm_pseudo_stmdb(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
 {
-	uint32 size;
-	Std_ReturnType err;
+	return ArmMultipleTransfer(core, in, FALSE, FALSE, TRUE, out);
+}
 
-	if (!ArmMultipleBegin(core, in, out)) {
-		return STD_E_OK;
-	}
-	size = 4U * BitCount(in->registers);
-	out->address = in->Rn.regData - size;
-	err = ArmStoreMultiple(core, in, out->address);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	ArmLoadStoreWriteBack(core, in->wback, in->Rn.regId, in->Rn.regData - size, out);
-	return STD_E_OK;
+static inline Std_ReturnType arm_pseudo_ldmib(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
+{
+	return ArmMultipleTransfer(core, in, TRUE, TRUE, TRUE, out);
+}
+
+static inline Std_ReturnType arm_pseudo_ldmda(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
+{
+	return ArmMultipleTransfer(core, in, TRUE, FALSE, FALSE, out);
+}
+
+static inline Std_ReturnType arm_pseudo_stmib(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
+{
+	return ArmMultipleTransfer(core, in, FALSE, TRUE, TRUE, out);
+}
+
+static inline Std_ReturnType arm_pseudo_stmda(TargetCoreType *core, const arm_ls_multiple_input_type *in, arm_ls_output_type *out)
+{
+	return ArmMultipleTransfer(core, in, FALSE, FALSE, FALSE, out);
 }
 
 #endif /* ARM_COMMON_ARM_PSEUDO_MULTIPLE_H */

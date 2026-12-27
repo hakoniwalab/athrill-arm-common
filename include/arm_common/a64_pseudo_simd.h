@@ -168,21 +168,30 @@ typedef struct {
 } a64_simd_logical_input_type;
 
 /* AND, BIC, ORR, ORN, EOR, BSL, BIT, BIF (vector, register) */
+static inline A64VectorType A64SimdLogical(const a64_simd_logical_input_type *in, A64VectorType operand1,
+	A64VectorType operand2, A64VectorType operand3)
+{
+	A64VectorType result = A64VectorZero();
+	uint32 i;
+
+	for (i = 0U; i <= in->Q; i++) {
+		result.part[i] = A64VectorLogical(in->op, operand1.part[i], operand2.part[i], operand3.part[i]);
+	}
+	return result;
+}
+
 static inline Std_ReturnType a64_pseudo_simd_logical(TargetCoreType *core, const a64_simd_logical_input_type *in)
 {
 	Std_ReturnType err = a64_check_fp_enabled(core);
 	A64VectorType operand1 = A64V(core, in->n);
 	A64VectorType operand2 = A64V(core, in->m);
 	A64VectorType operand3 = A64V(core, in->d);
-	A64VectorType result = A64VectorZero();
-	uint32 i;
+	A64VectorType result;
 
 	if (err != STD_E_OK) {
 		return err;
 	}
-	for (i = 0U; i <= in->Q; i++) {
-		result.part[i] = A64VectorLogical(in->op, operand1.part[i], operand2.part[i], operand3.part[i]);
-	}
+	result = A64SimdLogical(in, operand1, operand2, operand3);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -240,13 +249,24 @@ typedef struct {
  *     if UInt(op)+UInt(size) >= 3 then UNDEFINED;    // an element as large as its container
  *     the elements of each container in reverse order
  */
-static inline Std_ReturnType a64_pseudo_simd_reverse(TargetCoreType *core, const a64_simd_reverse_input_type *in)
+static inline A64VectorType A64SimdReverse(const a64_simd_reverse_input_type *in, A64VectorType operand)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(FALSE, in->Q, in->size);
-	A64VectorType operand;
 	A64VectorType result = A64VectorZero();
 	uint32 e;
+
+	for (e = 0U; e < elements; e++) {
+		A64ElemWrite(&result, e ^ ((in->container / esize) - 1U), esize, A64Elem(&operand, e, esize));
+	}
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_reverse(TargetCoreType *core, const a64_simd_reverse_input_type *in)
+{
+	uint32 esize = 8U << in->size;
+	A64VectorType operand;
+	A64VectorType result;
 	Std_ReturnType err;
 
 	if (esize >= in->container) {
@@ -257,9 +277,7 @@ static inline Std_ReturnType a64_pseudo_simd_reverse(TargetCoreType *core, const
 		return err;
 	}
 	operand = A64V(core, in->n);
-	for (e = 0U; e < elements; e++) {
-		A64ElemWrite(&result, e ^ ((in->container / esize) - 1U), esize, A64Elem(&operand, e, esize));
-	}
+	result = A64SimdReverse(in, operand);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -380,16 +398,30 @@ static inline void A64VPartWrite(TargetCoreType *core, uint32 d, uint32 part, ui
  *     element = (Int(Elem[operand, e, 2*esize], unsigned) + round_const) >> shift;
  *     (Elem[result, e, esize], sat) = SatQ(element, esize, unsigned);
  */
-static inline Std_ReturnType a64_pseudo_simd_narrow(TargetCoreType *core, const a64_simd_narrow_input_type *in)
+static inline A64VectorType A64SimdNarrow(const a64_simd_narrow_input_type *in, A64VectorType operand,
+	std_bool *saturatedOut)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, 0U, in->size);
 	std_bool is_unsigned = (in->narrow == A64Narrow_UNSIGNED) || (in->narrow == A64Narrow_TRUNCATE);
-	A64VectorType operand;
 	A64VectorType result = A64VectorZero();
-	std_bool saturated = FALSE;
 	uint64 element;
 	uint32 e;
+	std_bool saturated = *saturatedOut;
+
+	for (e = 0U; e < elements; e++) {
+		element = A64ShiftRight(A64Elem(&operand, e, 2U * esize), in->shift, 2U * esize, is_unsigned, in->rounding);
+		A64ElemWrite(&result, e, esize, A64NarrowTo(element, esize, in->narrow, &saturated));
+	}
+	*saturatedOut = saturated;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_narrow(TargetCoreType *core, const a64_simd_narrow_input_type *in)
+{
+	A64VectorType operand;
+	A64VectorType result;
+	std_bool saturated = FALSE;
 	Std_ReturnType err;
 
 	if (in->size > 2U) {
@@ -400,10 +432,7 @@ static inline Std_ReturnType a64_pseudo_simd_narrow(TargetCoreType *core, const 
 		return err;
 	}
 	operand = A64V(core, in->n);
-	for (e = 0U; e < elements; e++) {
-		element = A64ShiftRight(A64Elem(&operand, e, 2U * esize), in->shift, 2U * esize, is_unsigned, in->rounding);
-		A64ElemWrite(&result, e, esize, A64NarrowTo(element, esize, in->narrow, &saturated));
-	}
+	result = A64SimdNarrow(in, operand, &saturated);
 	A64VPartWrite(core, in->d, in->scalar ? 0U : in->Q, result.part[0]);
 	A64SaturatedWrite(core, saturated);
 	return STD_E_OK;
@@ -425,6 +454,13 @@ typedef struct {
  *     sum = element1 + element2 + round_const;    // 1 << (esize - 1) when rounding
  *     Elem[result, e, esize] = sum<2*esize-1:esize>;
  */
+static inline uint64 A64SimdHighNarrowElement(uint64 a, uint64 b, uint32 esize, uint64 round, std_bool subtract)
+{
+	uint64 sum = subtract ? (a - b) : (a + b);
+
+	return (sum + round) >> esize;
+}
+
 static inline Std_ReturnType a64_pseudo_simd_high_narrow(TargetCoreType *core, const a64_simd_high_narrow_input_type *in)
 {
 	uint32 esize = 8U << in->size;
@@ -450,8 +486,8 @@ static inline Std_ReturnType a64_pseudo_simd_high_narrow(TargetCoreType *core, c
 	for (e = 0U; e < elements; e++) {
 		element1 = A64Elem(&operand1, e, 2U * esize);
 		element2 = A64Elem(&operand2, e, 2U * esize);
-		element1 = in->subtract ? (element1 - element2) : (element1 + element2);
-		A64ElemWrite(&result, e, esize, (element1 + round) >> esize);
+		element1 = A64SimdHighNarrowElement(element1, element2, esize, round, in->subtract);
+		A64ElemWrite(&result, e, esize, element1);
 	}
 	A64VPartWrite(core, in->d, in->Q, result.part[0]);
 	return STD_E_OK;
@@ -476,18 +512,29 @@ typedef struct {
  *     operand1 = Vpart[n, part, datasize]; operand2 = Vpart[m, part, datasize];
  *     Elem[result, e, 2*esize] = op(element1, element2, Elem[operand3, e, 2*esize]);
  */
-static inline Std_ReturnType a64_pseudo_simd_long(TargetCoreType *core, const a64_simd_long_input_type *in)
+static inline void A64SimdLong(const a64_simd_long_input_type *in, A64VectorType operand1,
+	A64VectorType operand2, A64VectorType operand3, std_bool *saturated, A64VectorType *result)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, 0U, in->size);
 	uint32 first = (in->scalar || (in->Q == 0U)) ? 0U : elements;
+	uint64 element2;
+	uint32 e;
+
+	for (e = 0U; e < elements; e++) {
+		element2 = A64Elem(&operand2, in->by_element ? in->index : (first + e), esize);
+		A64ElemWrite(result, e, 2U * esize, A64LongOperation(in->op, A64Elem(&operand1, first + e, esize), element2,
+			A64Elem(&operand3, e, 2U * esize), esize, in->is_unsigned, saturated));
+	}
+}
+
+static inline Std_ReturnType a64_pseudo_simd_long(TargetCoreType *core, const a64_simd_long_input_type *in)
+{
 	A64VectorType operand1;
 	A64VectorType operand2;
 	A64VectorType operand3;
 	A64VectorType result = A64VectorZero();
 	std_bool saturated = FALSE;
-	uint64 element2;
-	uint32 e;
 	Std_ReturnType err;
 
 	if (((in->sizes >> in->size) & 1U) == 0U) {
@@ -500,11 +547,7 @@ static inline Std_ReturnType a64_pseudo_simd_long(TargetCoreType *core, const a6
 	operand1 = A64V(core, in->n);
 	operand2 = A64V(core, in->m);
 	operand3 = A64V(core, in->d);
-	for (e = 0U; e < elements; e++) {
-		element2 = A64Elem(&operand2, in->by_element ? in->index : (first + e), esize);
-		A64ElemWrite(&result, e, 2U * esize, A64LongOperation(in->op, A64Elem(&operand1, first + e, esize), element2,
-			A64Elem(&operand3, e, 2U * esize), esize, in->is_unsigned, &saturated));
-	}
+	A64SimdLong(in, operand1, operand2, operand3, &saturated, &result);
 	A64VWrite(core, in->d, result);
 	A64SaturatedWrite(core, saturated);
 	return STD_E_OK;
@@ -525,16 +568,29 @@ typedef struct {
  *     if size == '11' then UNDEFINED;
  *     Elem[result, e, 2*esize] = Elem[operand1, e, 2*esize] +/- Extend(Elem[Vpart[m, part], e, esize]);
  */
-static inline Std_ReturnType a64_pseudo_simd_wide(TargetCoreType *core, const a64_simd_wide_input_type *in)
+static inline A64VectorType A64SimdWide(const a64_simd_wide_input_type *in, A64VectorType operand1,
+	A64VectorType operand2)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(FALSE, 0U, in->size);
-	A64VectorType operand1;
-	A64VectorType operand2;
 	A64VectorType result = A64VectorZero();
 	uint64 element1;
 	uint64 element2;
 	uint32 e;
+
+	for (e = 0U; e < elements; e++) {
+		element1 = A64Elem(&operand1, e, 2U * esize);
+		element2 = A64Extend(A64Elem(&operand2, (in->Q * elements) + e, esize), esize, in->is_unsigned);
+		A64ElemWrite(&result, e, 2U * esize, in->subtract ? (element1 - element2) : (element1 + element2));
+	}
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_wide(TargetCoreType *core, const a64_simd_wide_input_type *in)
+{
+	A64VectorType operand1;
+	A64VectorType operand2;
+	A64VectorType result;
 	Std_ReturnType err;
 
 	if (in->size > 2U) {
@@ -546,11 +602,7 @@ static inline Std_ReturnType a64_pseudo_simd_wide(TargetCoreType *core, const a6
 	}
 	operand1 = A64V(core, in->n);
 	operand2 = A64V(core, in->m);
-	for (e = 0U; e < elements; e++) {
-		element1 = A64Elem(&operand1, e, 2U * esize);
-		element2 = A64Extend(A64Elem(&operand2, (in->Q * elements) + e, esize), esize, in->is_unsigned);
-		A64ElemWrite(&result, e, 2U * esize, in->subtract ? (element1 - element2) : (element1 + element2));
-	}
+	result = A64SimdWide(in, operand1, operand2);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -565,14 +617,25 @@ typedef struct {
 } a64_simd_shift_long_input_type;
 
 /* SSHLL, USHLL, SHLL: Elem[result, e, 2*esize] = Extend(Elem[Vpart[n, part], e, esize]) << shift; */
-static inline Std_ReturnType a64_pseudo_simd_shift_long(TargetCoreType *core, const a64_simd_shift_long_input_type *in)
+static inline A64VectorType A64SimdShiftLong(const a64_simd_shift_long_input_type *in, A64VectorType operand)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(FALSE, 0U, in->size);
-	A64VectorType operand;
 	A64VectorType result = A64VectorZero();
 	uint64 element;
 	uint32 e;
+
+	for (e = 0U; e < elements; e++) {
+		element = A64Extend(A64Elem(&operand, (in->Q * elements) + e, esize), esize, in->is_unsigned);
+		A64ElemWrite(&result, e, 2U * esize, element << in->shift);
+	}
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_shift_long(TargetCoreType *core, const a64_simd_shift_long_input_type *in)
+{
+	A64VectorType operand;
+	A64VectorType result;
 	Std_ReturnType err;
 
 	if (in->size > 2U) {
@@ -583,10 +646,7 @@ static inline Std_ReturnType a64_pseudo_simd_shift_long(TargetCoreType *core, co
 		return err;
 	}
 	operand = A64V(core, in->n);
-	for (e = 0U; e < elements; e++) {
-		element = A64Extend(A64Elem(&operand, (in->Q * elements) + e, esize), esize, in->is_unsigned);
-		A64ElemWrite(&result, e, 2U * esize, element << in->shift);
-	}
+	result = A64SimdShiftLong(in, operand);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -606,6 +666,18 @@ typedef struct {
  *     sum = Extend(Elem[operand, 2*e+0, esize]) + Extend(Elem[operand, 2*e+1, esize]);
  *     Elem[result, e, 2*esize] = (if acc then the old element) + sum;
  */
+static inline uint64 A64SimdPairLongElement(const a64_simd_pair_long_input_type *in, const A64VectorType *operand,
+	const A64VectorType *operand2, uint32 e, uint32 esize)
+{
+	uint64 sum = A64Extend(A64Elem(operand, 2U * e, esize), esize, in->is_unsigned)
+		+ A64Extend(A64Elem(operand, (2U * e) + 1U, esize), esize, in->is_unsigned);
+
+	if (in->accumulate) {
+		sum += A64Elem(operand2, e, 2U * esize);
+	}
+	return sum;
+}
+
 static inline Std_ReturnType a64_pseudo_simd_pair_long(TargetCoreType *core, const a64_simd_pair_long_input_type *in)
 {
 	uint32 esize = 8U << in->size;
@@ -627,11 +699,7 @@ static inline Std_ReturnType a64_pseudo_simd_pair_long(TargetCoreType *core, con
 	operand = A64V(core, in->n);
 	operand2 = A64V(core, in->d);
 	for (e = 0U; e < elements; e++) {
-		sum = A64Extend(A64Elem(&operand, 2U * e, esize), esize, in->is_unsigned)
-			+ A64Extend(A64Elem(&operand, (2U * e) + 1U, esize), esize, in->is_unsigned);
-		if (in->accumulate) {
-			sum += A64Elem(&operand2, e, 2U * esize);
-		}
+		sum = A64SimdPairLongElement(in, &operand, &operand2, e, esize);
 		A64ElemWrite(&result, e, 2U * esize, sum);
 	}
 	A64VWrite(core, in->d, result);
@@ -718,31 +786,17 @@ typedef struct {
 } a64_simd_fp_input_type;
 
 /* The floating-point instructions on two registers, as a64_pseudo_simd_integer() */
-static inline Std_ReturnType a64_pseudo_simd_fp(TargetCoreType *core, const a64_simd_fp_input_type *in)
+static inline A64VectorType A64SimdFp(const a64_simd_fp_input_type *in, A64VectorType operand1,
+	A64VectorType operand2, A64VectorType operand3, uint32 *statusOut)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, in->Q, in->size);
-	A64VectorType operand1;
-	A64VectorType operand2;
-	A64VectorType operand3;
 	A64VectorType result = A64VectorZero();
 	uint64 element1;
 	uint64 element2;
-	uint32 status;
 	uint32 e;
-	Std_ReturnType err;
+	uint32 status = *statusOut;
 
-	if (in->reserved || A64IsReservedArrangement(in->scalar, in->Q, in->size)) {
-		return STD_E_DECODE;
-	}
-	err = a64_check_fp_enabled(core);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	operand1 = A64V(core, in->n);
-	operand2 = A64V(core, in->m);
-	operand3 = A64V(core, in->d);
-	status = A64FPStatus(core);
 	for (e = 0U; e < elements; e++) {
 		if (in->pairwise) {
 			const A64VectorType *source = (e < (elements / 2U)) ? &operand1 : &operand2;
@@ -758,6 +812,31 @@ static inline Std_ReturnType a64_pseudo_simd_fp(TargetCoreType *core, const a64_
 		A64ElemWrite(&result, e, esize, A64FPOperation(in->op, element1, element2, A64Elem(&operand3, e, esize), esize,
 			&status));
 	}
+	*statusOut = status;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_fp(TargetCoreType *core, const a64_simd_fp_input_type *in)
+{
+	A64VectorType operand1;
+	A64VectorType operand2;
+	A64VectorType operand3;
+	A64VectorType result;
+	uint32 status;
+	Std_ReturnType err;
+
+	if (in->reserved || A64IsReservedArrangement(in->scalar, in->Q, in->size)) {
+		return STD_E_DECODE;
+	}
+	err = a64_check_fp_enabled(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	operand1 = A64V(core, in->n);
+	operand2 = A64V(core, in->m);
+	operand3 = A64V(core, in->d);
+	status = A64FPStatus(core);
+	result = A64SimdFp(in, operand1, operand2, operand3, &status);
 	A64VWrite(core, in->d, result);
 	A64FPStatusWrite(core, status);
 	return STD_E_OK;
@@ -774,16 +853,31 @@ typedef struct {
 } a64_simd_fp_compare_zero_input_type;
 
 /* FCMEQ, FCMGE, FCMGT, FCMLE, FCMLT with #0.0 */
-static inline Std_ReturnType a64_pseudo_simd_fp_compare_zero(TargetCoreType *core,
-	const a64_simd_fp_compare_zero_input_type *in)
+static inline A64VectorType A64SimdFpCompareZero(const a64_simd_fp_compare_zero_input_type *in,
+	A64VectorType operand, uint32 *statusOut)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, in->Q, in->size);
-	A64VectorType operand;
 	A64VectorType result = A64VectorZero();
 	uint64 element;
-	uint32 status;
 	uint32 e;
+	uint32 status = *statusOut;
+
+	for (e = 0U; e < elements; e++) {
+		element = A64Elem(&operand, e, esize);
+		A64ElemWrite(&result, e, esize, A64FPOperation(in->op, in->zero_first ? 0U : element, in->zero_first ? element : 0U,
+			0U, esize, &status));
+	}
+	*statusOut = status;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_fp_compare_zero(TargetCoreType *core,
+	const a64_simd_fp_compare_zero_input_type *in)
+{
+	A64VectorType operand;
+	A64VectorType result;
+	uint32 status;
 	Std_ReturnType err;
 
 	if (A64IsReservedArrangement(in->scalar, in->Q, in->size)) {
@@ -795,11 +889,7 @@ static inline Std_ReturnType a64_pseudo_simd_fp_compare_zero(TargetCoreType *cor
 	}
 	operand = A64V(core, in->n);
 	status = A64FPStatus(core);
-	for (e = 0U; e < elements; e++) {
-		element = A64Elem(&operand, e, esize);
-		A64ElemWrite(&result, e, esize, A64FPOperation(in->op, in->zero_first ? 0U : element, in->zero_first ? element : 0U,
-			0U, esize, &status));
-	}
+	result = A64SimdFpCompareZero(in, operand, &status);
 	A64VWrite(core, in->d, result);
 	A64FPStatusWrite(core, status);
 	return STD_E_OK;
@@ -816,15 +906,28 @@ typedef struct {
 } a64_simd_fp_unary_input_type;
 
 /* FABS, FNEG, FSQRT, FRINT<r>, FRECPE, FRSQRTE, FRECPX, URECPE, URSQRTE */
-static inline Std_ReturnType a64_pseudo_simd_fp_unary(TargetCoreType *core, const a64_simd_fp_unary_input_type *in)
+static inline A64VectorType A64SimdFpUnary(const a64_simd_fp_unary_input_type *in, A64VectorType operand,
+	uint32 *statusOut)
 {
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, in->Q, in->size);
+	A64VectorType result = A64VectorZero();
+	uint32 e;
+	uint32 status = *statusOut;
+
+	for (e = 0U; e < elements; e++) {
+		A64ElemWrite(&result, e, esize, A64FPUnaryOperation(in->op, A64Elem(&operand, e, esize), in->rounding, esize, &status));
+	}
+	*statusOut = status;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_fp_unary(TargetCoreType *core, const a64_simd_fp_unary_input_type *in)
+{
 	std_bool only_words = (in->op == A64FPUnaryOp_URECPE) || (in->op == A64FPUnaryOp_URSQRTE);
 	A64VectorType operand;
-	A64VectorType result = A64VectorZero();
+	A64VectorType result;
 	uint32 status;
-	uint32 e;
 	Std_ReturnType err;
 
 	if (A64IsReservedArrangement(in->scalar, in->Q, in->size) || (only_words && (in->size == 3U))) {
@@ -836,9 +939,7 @@ static inline Std_ReturnType a64_pseudo_simd_fp_unary(TargetCoreType *core, cons
 	}
 	operand = A64V(core, in->n);
 	status = A64FPStatus(core);
-	for (e = 0U; e < elements; e++) {
-		A64ElemWrite(&result, e, esize, A64FPUnaryOperation(in->op, A64Elem(&operand, e, esize), in->rounding, esize, &status));
-	}
+	result = A64SimdFpUnary(in, operand, &status);
 	A64VWrite(core, in->d, result);
 	A64FPStatusWrite(core, status);
 	return STD_E_OK;
@@ -860,6 +961,15 @@ typedef struct {
  * FCVT<r>S, FCVT<r>U, SCVTF, UCVTF of elements, with or without fraction bits
  *     immh of the forms with fraction bits: '000x' and '001x' are UNDEFINED
  */
+static inline uint64 A64SimdFpIntegerElement(const a64_simd_fp_integer_input_type *in, uint64 element, uint32 esize, uint32 *status)
+{
+	if (in->to_fp) {
+		return A64FixedToFP(element, esize, esize, in->fraction_bits, in->is_unsigned, status);
+	}
+	return A64FPToFixed(element, esize, esize, in->fraction_bits, in->is_unsigned,
+		A64FPRoundingMode(in->rounding, *status), status);
+}
+
 static inline Std_ReturnType a64_pseudo_simd_fp_integer(TargetCoreType *core, const a64_simd_fp_integer_input_type *in)
 {
 	uint32 esize = 8U << in->size;
@@ -882,13 +992,7 @@ static inline Std_ReturnType a64_pseudo_simd_fp_integer(TargetCoreType *core, co
 	status = A64FPStatus(core);
 	for (e = 0U; e < elements; e++) {
 		element = A64Elem(&operand, e, esize);
-		if (in->to_fp) {
-			element = A64FixedToFP(element, esize, esize, in->fraction_bits, in->is_unsigned, &status);
-		}
-		else {
-			element = A64FPToFixed(element, esize, esize, in->fraction_bits, in->is_unsigned,
-				A64FPRoundingMode(in->rounding, status), &status);
-		}
+		element = A64SimdFpIntegerElement(in, element, esize, &status);
 		A64ElemWrite(&result, e, esize, element);
 	}
 	A64VWrite(core, in->d, result);
@@ -906,20 +1010,16 @@ typedef struct {
 } a64_simd_fp_precision_input_type;
 
 /* FCVTN, FCVTXN: Elem[result, e, esize] = FPConvert(Elem[operand, e, 2*esize], FPCR, esize); into Vpart[d, part] */
-static inline Std_ReturnType a64_pseudo_simd_fcvtn(TargetCoreType *core, const a64_simd_fp_precision_input_type *in)
+static inline A64VectorType A64SimdFcvtn(const a64_simd_fp_precision_input_type *in, A64VectorType operand,
+	uint32 *statusOut)
 {
-	Std_ReturnType err = a64_check_fp_enabled(core);
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(in->scalar, 0U, in->size);
-	A64VectorType operand = A64V(core, in->n);
 	A64VectorType result = A64VectorZero();
-	uint32 status = A64FPStatus(core);
 	uint64 element;
 	uint32 e;
+	uint32 status = *statusOut;
 
-	if (err != STD_E_OK) {
-		return err;
-	}
 	for (e = 0U; e < elements; e++) {
 		element = A64Elem(&operand, e, 2U * esize);
 		if (in->round_to_odd) {
@@ -930,29 +1030,55 @@ static inline Std_ReturnType a64_pseudo_simd_fcvtn(TargetCoreType *core, const a
 		}
 		A64ElemWrite(&result, e, esize, element);
 	}
+	*statusOut = status;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_fcvtn(TargetCoreType *core, const a64_simd_fp_precision_input_type *in)
+{
+	Std_ReturnType err = a64_check_fp_enabled(core);
+	A64VectorType operand = A64V(core, in->n);
+	A64VectorType result;
+	uint32 status = A64FPStatus(core);
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	result = A64SimdFcvtn(in, operand, &status);
 	A64VPartWrite(core, in->d, in->scalar ? 0U : in->Q, result.part[0]);
 	A64FPStatusWrite(core, status);
 	return STD_E_OK;
 }
 
 /* FCVTL: Elem[result, e, 2*esize] = FPConvert(Elem[Vpart[n, part], e, esize], FPCR, 2*esize); */
-static inline Std_ReturnType a64_pseudo_simd_fcvtl(TargetCoreType *core, const a64_simd_fp_precision_input_type *in)
+static inline A64VectorType A64SimdFcvtl(const a64_simd_fp_precision_input_type *in, A64VectorType operand,
+	uint32 *statusOut)
 {
-	Std_ReturnType err = a64_check_fp_enabled(core);
 	uint32 esize = 8U << in->size;
 	uint32 elements = A64Elements(FALSE, 0U, in->size);
-	A64VectorType operand = A64V(core, in->n);
 	A64VectorType result = A64VectorZero();
-	uint32 status = A64FPStatus(core);
 	uint32 e;
+	uint32 status = *statusOut;
 
-	if (err != STD_E_OK) {
-		return err;
-	}
 	for (e = 0U; e < elements; e++) {
 		A64ElemWrite(&result, e, 2U * esize, FPConvert(A64Elem(&operand, (in->Q * elements) + e, esize), esize, 2U * esize,
 			&status));
 	}
+	*statusOut = status;
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_fcvtl(TargetCoreType *core, const a64_simd_fp_precision_input_type *in)
+{
+	Std_ReturnType err = a64_check_fp_enabled(core);
+	A64VectorType operand = A64V(core, in->n);
+	A64VectorType result;
+	uint32 status = A64FPStatus(core);
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	result = A64SimdFcvtl(in, operand, &status);
 	A64VWrite(core, in->d, result);
 	A64FPStatusWrite(core, status);
 	return STD_E_OK;
@@ -1148,26 +1274,15 @@ typedef struct {
  *     ZIP: Elem[result, 2*p] = Elem[operand1, base+p]; Elem[result, 2*p+1] = Elem[operand2, base+p];
  *          base = part * pairs;
  */
-static inline Std_ReturnType a64_pseudo_simd_permute(TargetCoreType *core, const a64_simd_permute_input_type *in)
+static inline A64VectorType A64SimdPermute(const a64_simd_permute_input_type *in, A64VectorType operand1,
+	A64VectorType operand2)
 {
 	uint32 esize = 8U << in->size;
 	uint32 pairs = A64Elements(FALSE, in->Q, in->size) / 2U;
-	A64VectorType operand1;
-	A64VectorType operand2;
 	A64VectorType result = A64VectorZero();
 	uint32 source;
 	uint32 p;
-	Std_ReturnType err;
 
-	if (A64IsReservedArrangement(FALSE, in->Q, in->size)) {
-		return STD_E_DECODE;
-	}
-	err = a64_check_fp_enabled(core);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	operand1 = A64V(core, in->n);
-	operand2 = A64V(core, in->m);
 	for (p = 0U; p < pairs; p++) {
 		source = (in->op == A64Permutation_ZIP) ? ((in->part * pairs) + p) : ((2U * p) + in->part);
 		if (in->op == A64Permutation_UZP) {
@@ -1179,6 +1294,26 @@ static inline Std_ReturnType a64_pseudo_simd_permute(TargetCoreType *core, const
 			A64ElemWrite(&result, (2U * p) + 1U, esize, A64Elem(&operand2, source, esize));
 		}
 	}
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_permute(TargetCoreType *core, const a64_simd_permute_input_type *in)
+{
+	A64VectorType operand1;
+	A64VectorType operand2;
+	A64VectorType result;
+	Std_ReturnType err;
+
+	if (A64IsReservedArrangement(FALSE, in->Q, in->size)) {
+		return STD_E_DECODE;
+	}
+	err = a64_check_fp_enabled(core);
+	if (err != STD_E_OK) {
+		return err;
+	}
+	operand1 = A64V(core, in->n);
+	operand2 = A64V(core, in->m);
+	result = A64SimdPermute(in, operand1, operand2);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -1196,14 +1331,27 @@ typedef struct {
  *     if Q == '0' && imm4<3> == '1' then UNDEFINED;
  *     V[d, datasize] = (V[m]:V[n])<position+datasize-1:position>;    // position = UInt(imm4) << 3
  */
+static inline A64VectorType A64SimdExt(const a64_simd_extract_input_type *in, A64VectorType operand1,
+	A64VectorType operand2)
+{
+	uint32 bytes = 8U << in->Q;
+	A64VectorType result = A64VectorZero();
+	uint32 source;
+	uint32 e;
+
+	for (e = 0U; e < bytes; e++) {
+		source = in->position + e;
+		A64ElemWrite(&result, e, 8U, (source < bytes) ? A64Elem(&operand1, source, 8U) : A64Elem(&operand2, source - bytes, 8U));
+	}
+	return result;
+}
+
 static inline Std_ReturnType a64_pseudo_simd_ext(TargetCoreType *core, const a64_simd_extract_input_type *in)
 {
 	uint32 bytes = 8U << in->Q;
 	A64VectorType operand1;
 	A64VectorType operand2;
-	A64VectorType result = A64VectorZero();
-	uint32 source;
-	uint32 e;
+	A64VectorType result;
 	Std_ReturnType err;
 
 	if (in->position >= bytes) {
@@ -1215,10 +1363,7 @@ static inline Std_ReturnType a64_pseudo_simd_ext(TargetCoreType *core, const a64
 	}
 	operand1 = A64V(core, in->n);
 	operand2 = A64V(core, in->m);
-	for (e = 0U; e < bytes; e++) {
-		source = in->position + e;
-		A64ElemWrite(&result, e, 8U, (source < bytes) ? A64Elem(&operand1, source, 8U) : A64Elem(&operand2, source - bytes, 8U));
-	}
+	result = A64SimdExt(in, operand1, operand2);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }
@@ -1289,17 +1434,12 @@ typedef struct {
  *     imm64 = AdvSIMDExpandImm(op, cmode, a:b:c:d:e:f:g:h);
  *     MOVI: result = imm; MVNI: NOT(imm); ORR: V[d] OR imm; BIC: V[d] AND NOT(imm);
  */
-static inline Std_ReturnType a64_pseudo_simd_imm(TargetCoreType *core, const a64_simd_imm_input_type *in)
+static inline A64VectorType A64SimdImm(const a64_simd_imm_input_type *in, A64VectorType old)
 {
-	Std_ReturnType err = a64_check_fp_enabled(core);
 	uint64 immediate = A64ExpandImm(in->op, in->cmode, in->imm8);
-	A64VectorType old = A64V(core, in->d);
 	A64VectorType result = A64VectorZero();
 	uint32 i;
 
-	if (err != STD_E_OK) {
-		return err;
-	}
 	for (i = 0U; i <= in->Q; i++) {
 		switch (in->operation) {
 		case A64ImmediateOp_MOVI:
@@ -1316,6 +1456,19 @@ static inline Std_ReturnType a64_pseudo_simd_imm(TargetCoreType *core, const a64
 			break;
 		}
 	}
+	return result;
+}
+
+static inline Std_ReturnType a64_pseudo_simd_imm(TargetCoreType *core, const a64_simd_imm_input_type *in)
+{
+	Std_ReturnType err = a64_check_fp_enabled(core);
+	A64VectorType old = A64V(core, in->d);
+	A64VectorType result;
+
+	if (err != STD_E_OK) {
+		return err;
+	}
+	result = A64SimdImm(in, old);
 	A64VWrite(core, in->d, result);
 	return STD_E_OK;
 }

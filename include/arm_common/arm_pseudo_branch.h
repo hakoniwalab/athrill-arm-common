@@ -102,8 +102,7 @@ static inline Std_ReturnType arm_pseudo_tbh(TargetCoreType *core, const arm_tb_i
  *         LR = PC<31:1> : '1';
  *     BranchWritePC(PC + imm32);
  *
- * (Armv7-A's BL, whose target instruction set is the current one; BLX
- * (immediate), which changes it, is not here. Armv7-M's BL is the Thumb case.)
+ * (BL keeps the current instruction set.)
  */
 static inline Std_ReturnType arm_pseudo_bl(TargetCoreType *core, const arm_b_input_type *in, arm_b_output_type *out)
 {
@@ -120,6 +119,22 @@ static inline Std_ReturnType arm_pseudo_bl(TargetCoreType *core, const arm_b_inp
 	}
 	out->target = ArmPC(core) + in->imm32;
 	return ArmBranchWritePC(core, out->target);
+}
+
+/* BLX (immediate) exchanges instruction sets and uses a word-aligned PC. */
+static inline Std_ReturnType arm_pseudo_blx_imm(TargetCoreType *core, const arm_b_input_type *in, arm_b_output_type *out)
+{
+	bool thumb = ArmCurrentInstrSet(core) == InstrSet_Thumb;
+	uint32 pc = ArmPC(core);
+
+	out->passed = ConditionHolds(in->cond, ArmAPSR(core));
+	out->target = 0U;
+	if (!out->passed) {
+		return STD_E_OK;
+	}
+	ArmRWrite(core, ARM_REG_LR, thumb ? (pc | 1U) : (pc - 4U));
+	out->target = (Align(pc, 4U) + in->imm32) | (thumb ? 0U : 1U);
+	return ArmBLXWritePC(core, out->target);
 }
 
 /*
