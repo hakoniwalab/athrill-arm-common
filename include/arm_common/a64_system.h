@@ -45,6 +45,8 @@ const A64SystemEntryType *a64_system_entry(uint32 id);
 #define A64_HCR_TWE (1ULL << 14U)
 #define A64_HCR_TWI (1ULL << 13U)
 #define A64_MDCR_TDE (1ULL << 8U)
+#define A64_SCTLR_SED (1ULL << 8U)
+#define A64_SCTLR_E0E (1ULL << 24U)
 #define A64_SCTLR_NTWE (1ULL << 18U)
 #define A64_SCTLR_NTWI (1ULL << 16U)
 

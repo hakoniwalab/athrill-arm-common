@@ -64,7 +64,8 @@ typedef struct {
 	uint8 thumb;
 	uint8 it;
 	uint8 q;
-	uint8 ge;
+	uint8 ge : 4;
+	uint8 big_endian : 1;
 } A64PstateType;
 
 /*

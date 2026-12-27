@@ -42,6 +42,10 @@
  *       The exclusive monitors of LDREX/STREX/CLREX. ExclusiveMonitorsPass
  *       takes the alignment fault of an unaligned address (an error) and
  *       clears the local monitor when it passes.
+ *       A profile defining ARM_PROFILE_EXCLUSIVE_ACCESS instead supplies
+ *       ArmExclusiveRead(core, address, size, &value) and
+ *       ArmExclusiveWrite(core, address, size, value, &pass) to combine
+ *       the memory and monitor operations. Both return Std_ReturnType.
  *
  *   bool ArmIntegerZeroDivideTrappingEnabled(const TargetCoreType *core)
  *   Std_ReturnType ArmGenerateIntegerZeroDivide(TargetCoreType *core)

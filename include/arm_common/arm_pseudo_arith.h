@@ -207,6 +207,31 @@ static inline Std_ReturnType arm_pseudo_rsb_reg(TargetCoreType *core, const arm_
 	return ArmDataProcessingWrite(core, in->Rd.regId, result, in->setflags, out);
 }
 
+/* RSC: the second operand minus R[n] and the inverted carry. */
+static inline Std_ReturnType arm_pseudo_rsc_imm(TargetCoreType *core, const arm_dp_imm_input_type *in, arm_dp_output_type *out)
+{
+	uint32 result;
+
+	if (!ArmDataProcessingBegin(core, in->cond, &in->Rd, out)) {
+		return STD_E_OK;
+	}
+	result = AddWithCarry(~in->Rn.regData, in->imm32, out->status_flag.carry, &out->status_flag);
+	return ArmDataProcessingWrite(core, in->Rd.regId, result, in->setflags, out);
+}
+
+static inline Std_ReturnType arm_pseudo_rsc_reg(TargetCoreType *core, const arm_dp_reg_input_type *in, arm_dp_output_type *out)
+{
+	uint32 shifted;
+	uint32 result;
+
+	if (!ArmDataProcessingBegin(core, in->cond, &in->Rd, out)) {
+		return STD_E_OK;
+	}
+	shifted = Shift(in->Rm.regData, in->shift_t, in->shift_n, out->status_flag.carry);
+	result = AddWithCarry(~in->Rn.regData, shifted, out->status_flag.carry, &out->status_flag);
+	return ArmDataProcessingWrite(core, in->Rd.regId, result, in->setflags, out);
+}
+
 /*
  * SUB (register)
  *     shifted = Shift(R[m], shift_t, shift_n, APSR.C);

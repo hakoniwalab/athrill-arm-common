@@ -10,28 +10,8 @@
 
 #include "arm_pseudo_dp.h"
 
-/*
- * IT
- */
-typedef struct {
-	const char *instrName;
-	uint32 firstcond;
-	uint32 mask;
-} arm_it_input_type;
-
-/*
- * EncodingSpecificOperations();
- * ITSTATE.IT<7:0> = firstcond:mask;
- *
- * (IT is not conditional. The encoding makes mask == '0000', firstcond ==
- * '1111', firstcond == '1110' with more than one instruction, and IT in an
- * IT block UNPREDICTABLE.)
- */
-static inline Std_ReturnType arm_pseudo_it(TargetCoreType *core, const arm_it_input_type *in)
-{
-	ArmITStateWrite(core, ((in->firstcond & 0xFU) << 4) | (in->mask & 0xFU));
-	return STD_E_OK;
-}
+#include "arm_pseudo_it.h"
+#include "arm_pseudo_apsr.h"
 
 /*
  * MRS, MSR (program status registers)
@@ -50,8 +30,6 @@ typedef struct {
 	uint32 SYSm;	/* 0..7 */
 	uint32 mask;	/* mask<1:0> */
 } arm_msr_input_type;
-
-#define ARM_APSR_NZCVQ	(ARM_APSR_N | ARM_APSR_Z | ARM_APSR_C | ARM_APSR_V | ARM_APSR_Q)
 
 /*
  * if ConditionPassed() then
@@ -106,8 +84,6 @@ static inline Std_ReturnType arm_pseudo_mrs_xpsr(TargetCoreType *core, const arm
  */
 static inline Std_ReturnType arm_pseudo_msr_xpsr(TargetCoreType *core, const arm_msr_input_type *in, arm_dp_output_type *out)
 {
-	uint32 apsr;
-
 	ARM_NO_REG(out, Rd);
 	out->status_flag = ApsrFlags(ArmAPSR(core));
 	out->passed = ConditionHolds(in->cond, ArmAPSR(core));
@@ -117,17 +93,10 @@ static inline Std_ReturnType arm_pseudo_msr_xpsr(TargetCoreType *core, const arm
 	if (ARM_BIT(in->SYSm, 2U) != 0U) {
 		return STD_E_OK;
 	}
-	apsr = ArmAPSR(core);
-	if (ARM_BIT(in->mask, 0U) != 0U) {
-		if (!ArmHaveDSPExt(core)) {
-			return STD_E_INVALID;
-		}
-		apsr = (apsr & ~ARM_APSR_GE) | (in->Rn.regData & ARM_APSR_GE);
+	if (ARM_BIT(in->mask, 0U) && !ArmHaveDSPExt(core)) {
+		return STD_E_INVALID;
 	}
-	if (ARM_BIT(in->mask, 1U) != 0U) {
-		apsr = (apsr & ~ARM_APSR_NZCVQ) | (in->Rn.regData & ARM_APSR_NZCVQ);
-	}
-	ArmAPSRWrite(core, apsr);
+	ArmWriteAPSRFields(core, in->Rn.regData, in->mask);
 	return STD_E_OK;
 }
 

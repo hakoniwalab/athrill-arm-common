@@ -56,6 +56,7 @@ static inline uint64 a64_spsr_from_pstate(const TargetCoreType *core)
 
 	spsr = ((uint64)pstate.ss << 21U) | ((uint64)pstate.il << 20U) | ((uint64)pstate.daif << 6U);
 	if (pstate.mode != 0U) {
+		spsr |= (uint32)pstate.big_endian << 9U;
 		spsr |= ((uint32)(pstate.it & 3U) << 25U) | ((uint32)(pstate.it & 0xFCU) << 8U);
 		return spsr | a32_apsr(pstate, flags) | ((uint32)pstate.thumb << 5U) | pstate.mode;
 	}
@@ -95,6 +96,7 @@ static inline void a64_take_exception(TargetCoreType *core, uint32 target_el, ui
 	pstate.it = 0U;
 	pstate.q = 0U;
 	pstate.ge = 0U;
+	pstate.big_endian = 0U;
 	A64PSTATEWrite(core, pstate);
 	A64SysRegWrite(core, to_el2 ? A64_SYSREG_SPSR_EL2 : A64_SYSREG_SPSR_EL1, spsr);
 	A64SysRegWrite(core, to_el2 ? A64_SYSREG_ELR_EL2 : A64_SYSREG_ELR_EL1, preferred_return);
@@ -313,6 +315,7 @@ static inline Std_ReturnType a64_pseudo_eret(TargetCoreType *core)
 		pstate.il = (uint8)((spsr >> 20U) & 1U);
 		pstate.thumb = (uint8)((spsr >> 5U) & 1U);
 		pstate.it = a32_restored_it(core, spsr);
+		pstate.big_endian = (uint8)((spsr >> 9U) & 1U);
 		pstate.q = (uint8)((spsr >> 27U) & 1U);
 		pstate.ge = (uint8)((spsr >> 16U) & 0xFU);
 		new_pc = (uint32)new_pc & (pstate.thumb ? ~1U : ~3U);
