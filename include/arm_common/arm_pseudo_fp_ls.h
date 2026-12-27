@@ -2,8 +2,8 @@
  * Pseudo-code of the floating-point loads and stores: VLDR, VSTR, VLDM,
  * VSTM (VPUSH and VPOP are VSTMDB and VLDM on SP).
  *
- * A doubleword is two word accesses, the low word at the lower address
- * (little-endian): D[d] = word2:word1.
+ * A doubleword is two word accesses. In big-endian data the high word
+ * is at the lower address.
  */
 #ifndef ARM_COMMON_ARM_PSEUDO_FP_LS_H
 #define ARM_COMMON_ARM_PSEUDO_FP_LS_H
@@ -41,6 +41,12 @@ static inline Std_ReturnType ArmFPLoad(TargetCoreType *core, bool single_regs, u
 	if (err != STD_E_OK) {
 		return err;
 	}
+#ifdef ARM_PROFILE_FP_A
+	if (ArmFPBigEndian(core)) {
+		ArmDWrite(core, d, ((uint64)word1 << 32) | word2);
+		return STD_E_OK;
+	}
+#endif
 	ArmDWrite(core, d, ((uint64)word2 << 32) | word1);
 	return STD_E_OK;
 }
@@ -55,6 +61,11 @@ static inline Std_ReturnType ArmFPStore(TargetCoreType *core, bool single_regs, 
 		return ArmMemA_W(core, address, 4U, ArmS(core, d));
 	}
 	value = ArmD(core, d);
+#ifdef ARM_PROFILE_FP_A
+	if (ArmFPBigEndian(core)) {
+		value = (value << 32U) | (value >> 32U);
+	}
+#endif
 	err = ArmMemA_W(core, address, 4U, (uint32)value);
 	if (err != STD_E_OK) {
 		return err;
@@ -117,15 +128,25 @@ static inline Std_ReturnType ArmFPMultiple(TargetCoreType *core, const arm_fp_ls
 	uint32 step = in->single_regs ? 4U : 8U;
 	uint32 r;
 	Std_ReturnType err;
+#ifdef ARM_PROFILE_FP_A
+	uint32 limit = (in->imm32 & 4U) && !in->single_regs ? 16U : 32U;
+#endif
 
 	out->result = 0U;
+#ifdef ARM_PROFILE_FP_A
+	if (!in->regs || in->d + in->regs > limit || (!in->single_regs && in->regs > 16U)) {
+		return STD_E_INVALID;
+	}
+#endif
 	if (!ArmFPBegin(core, in->cond, out)) {
 		return out->check;
 	}
 	address = in->add ? in->Rn.regData : (in->Rn.regData - in->imm32);
+#ifndef ARM_PROFILE_FP_A
 	if (in->wback) {
 		ArmRWrite(core, in->Rn.regId, in->add ? (in->Rn.regData + in->imm32) : (in->Rn.regData - in->imm32));
 	}
+#endif
 	for (r = 0U; r < in->regs; r++) {
 		if (load) {
 			err = ArmFPLoad(core, in->single_regs, in->d + r, address);
@@ -138,6 +159,12 @@ static inline Std_ReturnType ArmFPMultiple(TargetCoreType *core, const arm_fp_ls
 		}
 		address += step;
 	}
+#ifdef ARM_PROFILE_FP_A
+	/* FLDMX and FSTMX include an unused word in the write-back offset. */
+	if (in->wback) {
+		ArmRWrite(core, in->Rn.regId, in->add ? in->Rn.regData + in->imm32 : in->Rn.regData - in->imm32);
+	}
+#endif
 	return STD_E_OK;
 }
 
