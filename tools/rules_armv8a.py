@@ -58,7 +58,7 @@ IMPLEMENTATION_DEFINED = {
 
 # Registers whose bits differ from what the data gives, which describes the
 # current architecture: the bits Armv8.0 defines, and none for the registers
-# the Cortex-A72 reserves; and HCR_EL2.RW is fixed without AArch32,
+# the Cortex-A72 reserves; and HCR_EL2.RW is fixed with AArch64-only EL1,
 DEFINED_BITS = {
     "ACTLR_EL1": 0,
     "ACTLR_EL2": 0,

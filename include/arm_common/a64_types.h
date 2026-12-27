@@ -48,13 +48,23 @@ typedef enum {
 	A64AccessType_EXCLUSIVE,	/* LDXR, STXR and their ordered forms: aligned */
 } A64AccessType;
 
-/* PSTATE without the condition flags */
+/* PSTATE without NZCV */
 typedef struct {
 	uint8 el;	/* 0 to 2 */
 	uint8 sp;	/* 0: SP_EL0, 1: the exception level's own stack pointer */
 	uint8 daif;	/* the masks: D = 8, A = 4, I = 2, F = 1 */
-	uint8 il;	/* Illegal Execution state */
 	uint8 ss;	/* software step */
+	union {
+		struct {
+			uint8 il;	/* Illegal Execution state */
+			uint8 mode;	/* 0: AArch64, otherwise AArch32 M[4:0] */
+		};
+		uint16 il_or_aarch32;
+	};
+	uint8 thumb;
+	uint8 it;
+	uint8 q;
+	uint8 ge;
 } A64PstateType;
 
 /*

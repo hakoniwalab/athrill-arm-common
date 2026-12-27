@@ -174,6 +174,18 @@ static inline void A64ClearExclusiveLocal(TargetCoreType *core)
 	core->monitor = FALSE;
 }
 
+static inline std_bool A64AArch32EL0(const TargetCoreType *core)
+{
+	(void)core;
+	return FALSE;
+}
+
+static inline uint32 A64InstructionLength(const TargetCoreType *core)
+{
+	(void)core;
+	return 4U;
+}
+
 static inline A64PstateType A64PSTATE(const TargetCoreType *core)
 {
 	return core->pstate;
