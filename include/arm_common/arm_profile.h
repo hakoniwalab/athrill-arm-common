@@ -46,6 +46,10 @@
  *       ArmExclusiveRead(core, address, size, &value) and
  *       ArmExclusiveWrite(core, address, size, value, &pass) to combine
  *       the memory and monitor operations. Both return Std_ReturnType.
+ *       A profile defining ARM_PROFILE_DUAL_ACCESS supplies
+ *       ArmDualRead(core, address, &data, &data2) and
+ *       ArmDualWrite(core, address, data, data2) for LDRD and STRD, which
+ *       are single-copy atomic at a multiple of 8 in the A profile.
  *
  *   bool ArmIntegerZeroDivideTrappingEnabled(const TargetCoreType *core)
  *   Std_ReturnType ArmGenerateIntegerZeroDivide(TargetCoreType *core)

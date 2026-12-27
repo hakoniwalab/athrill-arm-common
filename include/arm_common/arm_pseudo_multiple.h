@@ -23,6 +23,23 @@ typedef struct {
 	bool wback;
 } arm_ls_dual_input_type;
 
+/* MemA[address,4] and MemA[address+4,4] */
+#ifndef ARM_PROFILE_DUAL_ACCESS
+static inline Std_ReturnType ArmDualRead(TargetCoreType *core, uint32 address, uint32 *data, uint32 *data2)
+{
+	Std_ReturnType err = ArmMemA_R(core, address, 4U, data);
+
+	return (err != STD_E_OK) ? err : ArmMemA_R(core, address + 4U, 4U, data2);
+}
+
+static inline Std_ReturnType ArmDualWrite(TargetCoreType *core, uint32 address, uint32 data, uint32 data2)
+{
+	Std_ReturnType err = ArmMemA_W(core, address, 4U, data);
+
+	return (err != STD_E_OK) ? err : ArmMemA_W(core, address + 4U, 4U, data2);
+}
+#endif
+
 /*
  * LDRD (immediate)
  *     if ConditionPassed() then
@@ -44,11 +61,7 @@ static inline Std_ReturnType arm_pseudo_ldrd_imm(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemA_R(core, out->address, 4U, &data);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_R(core, out->address + 4U, 4U, &data2);
+	err = ArmDualRead(core, out->address, &data, &data2);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -77,11 +90,7 @@ static inline Std_ReturnType arm_pseudo_ldrd_lit(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	out->address = in->add ? (base + in->imm32) : (base - in->imm32);
-	err = ArmMemA_R(core, out->address, 4U, &data);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_R(core, out->address + 4U, 4U, &data2);
+	err = ArmDualRead(core, out->address, &data, &data2);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -109,11 +118,7 @@ static inline Std_ReturnType arm_pseudo_strd_imm(TargetCoreType *core, const arm
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemA_W(core, out->address, 4U, in->Rt.regData);
-	if (err != STD_E_OK) {
-		return err;
-	}
-	err = ArmMemA_W(core, out->address + 4U, 4U, in->Rt2.regData);
+	err = ArmDualWrite(core, out->address, in->Rt.regData, in->Rt2.regData);
 	if (err != STD_E_OK) {
 		return err;
 	}
