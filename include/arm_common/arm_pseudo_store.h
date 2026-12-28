@@ -7,6 +7,16 @@
 
 #include "arm_pseudo_ls.h"
 
+static inline uint32 ArmStoreWordValue(const TargetCoreType *core, const PseudoCodeRegisterDataType *rt)
+{
+#ifdef ARM_PROFILE_PC_STORE
+	return ArmStoreReg(core, rt->regId);
+#else
+	(void)core;
+	return rt->regData;
+#endif
+}
+
 /*
  * STR (immediate)
  *     if ConditionPassed() then
@@ -14,7 +24,7 @@
  *     address = if index then offset_addr else R[n];
  *     MemU[address,4] = R[t];
  *     if wback then R[n] = offset_addr;
- * (R[t] of PC is the value an instruction reads from it, PCStoreValue() in ARM state.)
+ * (For PC, the value is PCStoreValue().)
  */
 static inline Std_ReturnType arm_pseudo_str_imm(TargetCoreType *core, const arm_ls_imm_input_type *in, arm_ls_output_type *out)
 {
@@ -25,7 +35,7 @@ static inline Std_ReturnType arm_pseudo_str_imm(TargetCoreType *core, const arm_
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemU_W(core, out->address, 4U, in->Rt.regData);
+	err = ArmMemU_W(core, out->address, 4U, ArmStoreWordValue(core, &in->Rt));
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -91,7 +101,7 @@ static inline Std_ReturnType arm_pseudo_strh_imm(TargetCoreType *core, const arm
  *     address = if index then offset_addr else R[n];
  *     MemU[address,4] = R[t];
  *     if wback then R[n] = offset_addr;
- * (R[t] of PC is the value an instruction reads from it, PCStoreValue() in ARM state.)
+ * (For PC, the value is PCStoreValue().)
  */
 static inline Std_ReturnType arm_pseudo_str_reg(TargetCoreType *core, const arm_ls_reg_input_type *in, arm_ls_output_type *out)
 {
@@ -102,7 +112,7 @@ static inline Std_ReturnType arm_pseudo_str_reg(TargetCoreType *core, const arm_
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, ArmRegisterOffset(core, in), in->index, in->add, out);
-	err = ArmMemU_W(core, out->address, 4U, in->Rt.regData);
+	err = ArmMemU_W(core, out->address, 4U, ArmStoreWordValue(core, &in->Rt));
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -179,7 +189,7 @@ static inline Std_ReturnType arm_pseudo_strt(TargetCoreType *core, const arm_ls_
 		return STD_E_OK;
 	}
 	offset_addr = ArmLoadStoreAddress(in->Rn.regData, in->imm32, in->index, in->add, out);
-	err = ArmMemU_unpriv_W(core, out->address, 4U, in->Rt.regData);
+	err = ArmMemU_unpriv_W(core, out->address, 4U, ArmStoreWordValue(core, &in->Rt));
 	if (err != STD_E_OK) {
 		return err;
 	}
