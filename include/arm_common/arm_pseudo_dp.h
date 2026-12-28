@@ -92,6 +92,11 @@ static inline Std_ReturnType ArmDataProcessingWrite(TargetCoreType *core, uint32
 {
 	out->Rd.regData = result;
 	if (d == ARM_REG_PC) {
+#ifdef ARM_PROFILE_EXCEPTION_RETURN
+		if (setflags) {
+			return ArmExceptionReturn(core, result);
+		}
+#endif
 		return ArmALUWritePC(core, result);
 	}
 	ArmRWrite(core, d, result);

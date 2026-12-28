@@ -121,6 +121,21 @@ static inline uint32 ArmReadReg(const TargetCoreType *core, uint32 n)
 	return ArmR(core, n);
 }
 
+/*
+ * R[n] as a store of a word writes it. PCStoreValue() is implementation
+ * defined: a profile where it is not the PC that other instructions read
+ * defines ARM_PROFILE_PC_STORE and supplies ArmPCStoreValue(core).
+ */
+static inline uint32 ArmStoreReg(const TargetCoreType *core, uint32 n)
+{
+#ifdef ARM_PROFILE_PC_STORE
+	if (n == ARM_REG_PC) {
+		return ArmPCStoreValue(core);
+	}
+#endif
+	return ArmReadReg(core, n);
+}
+
 /* Sets a register operand of an input structure: its name, number and value. */
 #define ARM_SET_REG(core, arg, reg_name, n) \
 	do { \

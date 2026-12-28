@@ -19,9 +19,13 @@ static inline Std_ReturnType ArmLoadWordWrite(TargetCoreType *core, uint32 t, ui
 {
 	out->Rt.regData = data;
 	if (t == ARM_REG_PC) {
+#ifdef ARM_PROFILE_ROTATE_WORD
+		(void)address;
+#else
 		if ((address & 0x3U) != 0U) {
 			return STD_E_INVALID;
 		}
+#endif
 		return ArmLoadWritePC(core, data);
 	}
 	ArmRWrite(core, t, data);

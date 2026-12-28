@@ -30,3 +30,13 @@ tests.
 MIT (see `LICENSE`). Code taken from
 [athrill-target-ARMv7-A](https://github.com/toppers/athrill-target-ARMv7-A)
 is used under this licence with the permission of its author.
+
+## A32 and T32
+
+The target's `tools/generate_aarch32.py` calls the shared generator in
+`tools/generate_aarch32.py` with the target root and rules. The Cortex-A53
+uses `rules_aarch32_v8a.py` for A32, T32, VFP, NEON, JIT and test programs.
+The ARM926 uses `rules_armv5te.py` for A32 and its instruction cases.
+`aarch32_glue.py` connects the decoded fields to the pseudo-code.
+`aarch32_jit.py`, `aarch32_vfp.py`, `aarch32_neon.py` and
+`generate_aarch32_insn_tests.py` supply the corresponding emitters.

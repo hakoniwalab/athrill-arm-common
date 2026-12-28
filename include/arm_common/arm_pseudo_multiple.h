@@ -135,6 +135,9 @@ typedef struct {
 	PseudoCodeRegisterDataType Rn;
 	uint32 registers;	/* bit i set: R[i] in the list */
 	bool wback;
+#ifdef ARM_PROFILE_EXCEPTION_RETURN
+	bool exception_return;
+#endif
 } arm_ls_multiple_input_type;
 
 /*
@@ -173,6 +176,11 @@ static inline Std_ReturnType ArmLoadMultiple(TargetCoreType *core, const arm_ls_
 		out->Rn.regData = wback_value;
 	}
 	if (ARM_BIT(in->registers, 15U) != 0U) {
+#ifdef ARM_PROFILE_EXCEPTION_RETURN
+		if (in->exception_return) {
+			return ArmExceptionReturn(core, values[15]);
+		}
+#endif
 		return ArmLoadWritePC(core, values[15]);
 	}
 	return STD_E_OK;
@@ -193,7 +201,7 @@ static inline Std_ReturnType ArmStoreMultiple(TargetCoreType *core, const arm_ls
 
 	for (i = 0U; i < 16U; i++) {
 		if (ARM_BIT(in->registers, i) != 0U) {
-			err = ArmMemA_W(core, address, 4U, ArmReadReg(core, i));
+			err = ArmMemA_W(core, address, 4U, ArmStoreReg(core, i));
 			if (err != STD_E_OK) {
 				return err;
 			}
