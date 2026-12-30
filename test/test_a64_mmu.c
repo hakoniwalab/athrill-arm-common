@@ -206,6 +206,64 @@ static void test_large_granule(void)
 	CHECK(translate(&core, 1U, 0x7654321000ULL).address, 0x94321000U);
 }
 
+/* 16 KiB: the indices of VA are 1, 0x123, 0x456 and 0x789. The first table needs only 16 bytes. */
+static void test_granule_16k(void)
+{
+	static const uint32 roots[] = { ROOT0 + 0x78U, 0x14000U, 0x24000U, 0x34000U };
+	static const uint32 sizes[] = { 48U, 47U, 36U, 25U };
+	TargetCoreType core = translating_core(0U);
+	uint64 address = 0x9238ADE27210ULL;
+	A64TranslationType t;
+	uint32 i;
+
+	REG(ID_AA64MMFR0_EL1) = 0x00101022U;
+	REG(TCR_EL1) = 16U | (16U << 16U) | (2U << 14U) | (1U << 30U) | (2ULL << 32U);
+	REG(TTBR1_EL1) = ROOT0 + 0x70U;
+	core.descriptors[0].address = ROOT0 + 0x78U;
+	core.descriptors[0].value = roots[1] | TABLE;
+	core.descriptors[1].address = roots[1] + (8U * 0x123U);
+	core.descriptors[1].value = roots[2] | TABLE;
+	core.descriptors[2].address = roots[2] + (8U * 0x456U);
+	core.descriptors[2].value = roots[3] | 0x1000U | TABLE;	/* the next table starts on a 16 KiB boundary */
+	core.descriptors[3].address = roots[3] + (8U * 0x789U);
+	core.descriptors[3].value = 0x89ABC000U | LEAF | A64_DESC_AP1 | PAGE;
+	for (i = 0U; i < 4U; i++) {
+		REG(TCR_EL1) = (REG(TCR_EL1) & ~0x3FULL) | (64U - sizes[i]);
+		REG(TTBR0_EL1) = roots[i] | (7ULL << 48U);
+		t = translate(&core, 1U, address & A64Ones(sizes[i]));
+		CHECK(t.fault, A64_FSC_NONE);
+		CHECK(t.level, 3U);
+		CHECK(t.mask, 0x3FFFU);
+		CHECK(t.address, 0x89ABF210U);
+	}
+	REG(TCR_EL2) = 39U | (2U << 14U) | (2U << 16U);
+	REG(TTBR0_EL2) = roots[3];
+	CHECK(translate(&core, 2U, address & A64Ones(25U)).address, 0x89ABF210U);
+	CHECK(a64_granule_bits(&core, 0U, TRUE), 12U);	/* reserved TG1 */
+	address |= 0xFFFF000000000000ULL;
+	CHECK(translate(&core, 0U, address).address, 0x89ABF210U);
+	CHECK(a64_pseudo_at(&core, 1U, FALSE, address), STD_E_OK);
+	CHECK(REG(PAR_EL1), 0x4400000089ABF900ULL);
+	core.descriptors[3].value |= 0x3000U;	/* bits 13:12 are outside the output address */
+	CHECK(translate(&core, 1U, address - 0x3000U).address, 0x89ABC210U);
+	core.descriptors[2].value |= A64_DESC_APTABLE1 | A64_DESC_PXNTABLE;
+	t = translate(&core, 1U, address);
+	CHECK(t.allowed_high, 1U);
+	CHECK(t.allowed_el0, 5U);
+	CHECK(a64_pseudo_at(&core, 1U, TRUE, address), STD_E_OK);
+	CHECK(REG(PAR_EL1), 0x81FU);
+	core.descriptors[2].value = 0x80000000U | LEAF | BLOCK;
+	t = translate(&core, 1U, address);
+	CHECK(t.fault, A64_FSC_NONE);
+	CHECK(t.level, 2U);
+	CHECK(t.mask, 0x1FFFFFFU);
+	CHECK(t.address, 0x81E27210U);
+	core.descriptors[1].value = LEAF | BLOCK;
+	CHECK(translate(&core, 1U, address).fault, 0x05U);
+	core.descriptors[0].value = LEAF | BLOCK;
+	CHECK(translate(&core, 1U, address).fault, 0x04U);
+}
+
 static void test_ranges(void)
 {
 	TargetCoreType core = translating_core(LEAF | PAGE);
@@ -295,6 +353,7 @@ int main(void)
 	test_access_fault();
 	test_walk_faults();
 	test_large_granule();
+	test_granule_16k();
 	test_ranges();
 	test_disabled();
 	test_branch_address();

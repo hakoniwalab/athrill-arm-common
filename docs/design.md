@@ -334,10 +334,15 @@ branches are conditional:
 | `a64_pseudo_simd_ls.h` | loads and stores of the SIMD&FP registers, LD1 to LD4 and ST1 to ST4 included |
 | `a64_system.h` | the system register table's types, and what its access rules ask |
 | `a64_pseudo_exception.h` | taking an exception, ERET, SVC, HVC, SMC, BRK, aborts and alignment faults |
-| `a64_pseudo_mmu.h` | the stage 1 address translation of EL1&0 and EL2 (4 and 64 KiB granules), AT, PAR_EL1 |
+| `a64_pseudo_mmu.h` | the stage 1 address translation of EL1&0 and EL2 (4, 16 and 64 KiB granules), AT, PAR_EL1 |
 | `a64_pseudo_interrupt.h` | routing, masking and taking of interrupts, the virtual ones of HCR_EL2, ISR_EL1 |
 | `a64_pseudo_timer.h` | the Generic Timer's registers: CNTP, CNTV, CNTHP and the counters |
 | `a64_pseudo_system.h` | MRS, MSR, SYS, SYSL and MSR (immediate) with their traps, WFI, WFE, SEV |
+
+For a 16 KiB granule the walk checks `ID_AA64MMFR0_EL1.TGran16` on the core.
+When the field is zero the walk uses 4 KiB. With 16 KiB each full table uses
+11 address bits. A 48-bit input starts at level 0 with two entries. Only
+level 2 can map a block, of 32 MiB.
 
 A function returns an error when an access faults, before any register is
 written, and `STD_E_DECODE` for operands the architecture leaves UNDEFINED.

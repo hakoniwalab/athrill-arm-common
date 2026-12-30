@@ -100,6 +100,72 @@ static void test_reset(void)
 	CHECK(iar(0U), 1023U);
 }
 
+static void test_last_spi(uint32 id)
+{
+	uint32 enable = GICD_ISENABLER + (id / 32U) * 4U;
+
+	dist(GICD_CTLR, 1U);
+	gicv2_cpu_write(&gic, 0U, GICC_CTLR, 1U);
+	dist(GICD_ITARGETSR + id - 3U, 0x01000000U);
+	dist(enable, 0x80000000U);
+	CHECK(dist_read(enable), 0x80000000U);
+	gicv2_set_line(&gic, 0U, id, TRUE);
+	CHECK(gicv2_irq(&gic, 0U), TRUE);
+	CHECK(iar(0U), id);
+	gicv2_set_line(&gic, 0U, id, FALSE);
+	eoi(0U, id);
+	CHECK(iar(0U), GICV2_SPURIOUS);
+}
+
+static void test_refused_interrupt_counts(void)
+{
+	static const uint32 numbers[] = { 0U, 31U, 33U, 500U, 513U, 544U, 1024U, 0xFFFFFFE0U };
+	GicV2Type before;
+	uint32 i;
+
+	memset(&gic, 0x5A, sizeof(gic));
+	before = gic;
+	for (i = 0U; i < (sizeof(numbers) / sizeof(numbers[0])); i++) {
+		CHECK(gicv2_reset_with(&gic, 2U, numbers[i]), FALSE);
+		CHECK((uint32)memcmp(&gic, &before, sizeof(gic)), 0U);
+	}
+	CHECK(gicv2_reset_with(&gic, 2U, GICV2_PRIVATE_NUM), TRUE);
+	CHECK(gicv2_reset_with(&gic, 2U, GICV2_INTERRUPTS_MAX), TRUE);
+	CHECK(dist_read(GICD_TYPER) & 0x1FU, 15U);
+	test_last_spi(GICV2_INTERRUPTS_MAX - 1U);
+}
+
+static void test_interrupt_count(void)
+{
+	uint32 id;
+
+	CHECK(gicv2_reset_with(&gic, 2U, 320U), TRUE);
+	CHECK(dist_read(GICD_TYPER) & 0x1FU, 9U);
+	test_last_spi(319U);
+	for (id = 320U; id < 1024U; id += 32U) {
+		dist(GICD_ISENABLER + id / 8U, 0xFFFFFFFFU);
+		dist(GICD_ISPENDR + id / 8U, 0xFFFFFFFFU);
+		dist(GICD_ISACTIVER + id / 8U, 0xFFFFFFFFU);
+		CHECK(dist_read(GICD_ISENABLER + id / 8U), 0U);
+		CHECK(dist_read(GICD_ISPENDR + id / 8U), 0U);
+		CHECK(dist_read(GICD_ISACTIVER + id / 8U), 0U);
+	}
+	for (id = 320U; id < 1024U; id += 4U) {
+		dist(GICD_IPRIORITYR + id, 0xFFFFFFFFU);
+		dist(GICD_ITARGETSR + id, 0xFFFFFFFFU);
+		dist(GICD_ICFGR + id / 4U, 0xFFFFFFFFU);
+		CHECK(dist_read(GICD_IPRIORITYR + id), 0U);
+		CHECK(dist_read(GICD_ITARGETSR + id), 0U);
+		CHECK(dist_read(GICD_ICFGR + id / 4U), 0U);
+	}
+	gicv2_set_line(&gic, 0U, 320U, TRUE);
+	CHECK(iar(0U), GICV2_SPURIOUS);
+	gicv2_reset(&gic, 2U);
+	CHECK(dist_read(GICD_TYPER) & 0x1FU, 7U);
+	CHECK(dist_read(GICD_ISENABLER + 36U), 0U);
+	test_last_spi(255U);
+}
+
 static void test_registers(void)
 {
 	start(1U);
@@ -316,6 +382,8 @@ static void test_targets(void)
 int main(void)
 {
 	test_reset();
+	test_refused_interrupt_counts();
+	test_interrupt_count();
 	test_registers();
 	test_level();
 	test_edge();

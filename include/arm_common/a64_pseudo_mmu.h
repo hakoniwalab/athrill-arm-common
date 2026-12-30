@@ -1,6 +1,6 @@
 /*
  * Pseudo-code of the VMSAv8-64 address translation: stage 1 of the EL1&0 and
- * the EL2 regimes in Armv8.0-A, with 4 KiB and 64 KiB granules, and the
+ * the EL2 regimes in Armv8.0-A, with 4 KiB, 16 KiB and 64 KiB granules, and the
  * address translation instructions (AT).
  *
  * The descriptor's access flag and the permissions are never written by the
@@ -131,8 +131,11 @@ static inline uint64 a64_branch_address(const TargetCoreType *core, uint64 addre
 }
 
 /* TG0 (4 KiB, 64 KiB, 16 KiB) and TG1 (reserved, 16 KiB, 4 KiB, 64 KiB); one that is not implemented is 4 KiB */
-static inline uint32 a64_granule_bits(uint32 tg, std_bool upper)
+static inline uint32 a64_granule_bits(const TargetCoreType *core, uint32 tg, std_bool upper)
 {
+	if ((tg == (upper ? 1U : 2U)) && (a64_bits(A64SysReg(core, A64_SYSREG_ID_AA64MMFR0_EL1), 23U, 20U) != 0U)) {
+		return 14U;
+	}
 	return (tg == (upper ? 3U : 1U)) ? 16U : 12U;
 }
 
@@ -151,13 +154,13 @@ static inline A64WalkParametersType a64_walk_parameters(const TargetCoreType *co
 	if (upper) {
 		params.ttbr = A64SysReg(core, A64_SYSREG_TTBR1_EL1);
 		params.tsz = (uint32)a64_bits(tcr, 21U, 16U);
-		params.granule_bits = a64_granule_bits((uint32)a64_bits(tcr, 31U, 30U), TRUE);
+		params.granule_bits = a64_granule_bits(core, (uint32)a64_bits(tcr, 31U, 30U), TRUE);
 		params.out_of_range = (tcr & A64_TCR_EPD1) != 0U;
 	}
 	else {
 		params.ttbr = A64SysReg(core, el2 ? A64_SYSREG_TTBR0_EL2 : A64_SYSREG_TTBR0_EL1);
 		params.tsz = (uint32)a64_bits(tcr, 5U, 0U);
-		params.granule_bits = a64_granule_bits((uint32)a64_bits(tcr, 15U, 14U), FALSE);
+		params.granule_bits = a64_granule_bits(core, (uint32)a64_bits(tcr, 15U, 14U), FALSE);
 		params.out_of_range = !el2 && ((tcr & A64_TCR_EPD0) != 0U);
 	}
 	params.output_bits = a64_physical_address_bits(core, (uint32)(el2 ? a64_bits(tcr, 18U, 16U) : a64_bits(tcr, 34U, 32U)));
