@@ -117,11 +117,29 @@ static void test_last_spi(uint32 id)
 	CHECK(iar(0U), GICV2_SPURIOUS);
 }
 
+static void test_refused_interrupt_counts(void)
+{
+	static const uint32 numbers[] = { 0U, 31U, 33U, 500U, 513U, 544U, 1024U, 0xFFFFFFE0U };
+	GicV2Type before;
+	uint32 i;
+
+	memset(&gic, 0x5A, sizeof(gic));
+	before = gic;
+	for (i = 0U; i < (sizeof(numbers) / sizeof(numbers[0])); i++) {
+		CHECK(gicv2_reset_with(&gic, 2U, numbers[i]), FALSE);
+		CHECK((uint32)memcmp(&gic, &before, sizeof(gic)), 0U);
+	}
+	CHECK(gicv2_reset_with(&gic, 2U, GICV2_PRIVATE_NUM), TRUE);
+	CHECK(gicv2_reset_with(&gic, 2U, GICV2_INTERRUPTS_MAX), TRUE);
+	CHECK(dist_read(GICD_TYPER) & 0x1FU, 15U);
+	test_last_spi(GICV2_INTERRUPTS_MAX - 1U);
+}
+
 static void test_interrupt_count(void)
 {
 	uint32 id;
 
-	gicv2_reset_with(&gic, 2U, 320U);
+	CHECK(gicv2_reset_with(&gic, 2U, 320U), TRUE);
 	CHECK(dist_read(GICD_TYPER) & 0x1FU, 9U);
 	test_last_spi(319U);
 	for (id = 320U; id < 1024U; id += 32U) {
@@ -364,6 +382,7 @@ static void test_targets(void)
 int main(void)
 {
 	test_reset();
+	test_refused_interrupt_counts();
 	test_interrupt_count();
 	test_registers();
 	test_level();

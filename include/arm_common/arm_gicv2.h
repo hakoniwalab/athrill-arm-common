@@ -93,6 +93,12 @@ typedef struct {
 	GicV2InterruptType shared[GICV2_INTERRUPTS_MAX - GICV2_PRIVATE_NUM];
 } GicV2Type;
 
+/* The board has the interrupt. The second limit is always true then, and lets the compiler see the end of shared[]. */
+static inline std_bool gicv2_is_implemented(const GicV2Type *gic, uint32 id)
+{
+	return (id < gic->interrupt_num) && (id < GICV2_INTERRUPTS_MAX);
+}
+
 /* The interrupt as a CPU sees it, for an implemented ID */
 static inline GicV2InterruptType *gicv2_interrupt(GicV2Type *gic, uint32 cpu, uint32 id)
 {
@@ -104,15 +110,19 @@ static inline GicV2InterruptType *gicv2_interrupt(GicV2Type *gic, uint32 cpu, ui
 
 /*
  * The reset, and what the firmware leaves: the priority mask open. The number
- * of interrupts is a multiple of 32, up to GICV2_INTERRUPTS_MAX.
+ * of interrupts is a multiple of 32, from 32 up to GICV2_INTERRUPTS_MAX.
+ * FALSE for another number: nothing is changed then.
  */
-static inline void gicv2_reset_with(GicV2Type *gic, uint32 cpu_num, uint32 interrupt_num)
+static inline std_bool gicv2_reset_with(GicV2Type *gic, uint32 cpu_num, uint32 interrupt_num)
 {
 	uint32 cpu;
 	uint32 i;
 
+	if ((interrupt_num < GICV2_PRIVATE_NUM) || (interrupt_num > GICV2_INTERRUPTS_MAX) || ((interrupt_num % 32U) != 0U)) {
+		return FALSE;
+	}
 	gic->interrupt_num = interrupt_num;
-	for (i = 0U; i < (gic->interrupt_num - GICV2_PRIVATE_NUM); i++) {
+	for (i = 0U; i < (interrupt_num - GICV2_PRIVATE_NUM); i++) {
 		gic->shared[i] = (GicV2InterruptType){ .targets = (cpu_num == 1U) ? 1U : 0U };
 	}
 	for (cpu = 0U; cpu < GICV2_CPU_MAX; cpu++) {
@@ -128,11 +138,12 @@ static inline void gicv2_reset_with(GicV2Type *gic, uint32 cpu_num, uint32 inter
 	}
 	gic->cpu_num = cpu_num;
 	gic->ctlr = 0U;
+	return TRUE;
 }
 
 static inline void gicv2_reset(GicV2Type *gic, uint32 cpu_num)
 {
-	gicv2_reset_with(gic, cpu_num, GICV2_INTERRUPTS);
+	(void)gicv2_reset_with(gic, cpu_num, GICV2_INTERRUPTS);
 }
 
 /* A device's line: a level, or an edge that is latched. For an SPI the CPU does not matter. */
@@ -140,7 +151,7 @@ static inline void gicv2_set_line(GicV2Type *gic, uint32 cpu, uint32 id, std_boo
 {
 	GicV2InterruptType *interrupt;
 
-	if (id >= gic->interrupt_num) {
+	if (!gicv2_is_implemented(gic, id)) {
 		return;
 	}
 	interrupt = gicv2_interrupt(gic, cpu, id);
@@ -262,7 +273,7 @@ static inline void gicv2_end(GicV2Type *gic, uint32 cpu, uint32 id)
 {
 	uint32 *active = &gic->cpus[cpu].active_priorities;
 
-	if ((id >= gic->interrupt_num) || (*active == 0U)) {
+	if (!gicv2_is_implemented(gic, id) || (*active == 0U)) {
 		return;
 	}
 	*active &= *active - 1U;	/* the highest priority is the lowest bit */
@@ -274,7 +285,7 @@ static inline void gicv2_end(GicV2Type *gic, uint32 cpu, uint32 id)
 /* GICC_DIR, with EOImode 1 */
 static inline void gicv2_deactivate(GicV2Type *gic, uint32 cpu, uint32 id)
 {
-	if ((id < gic->interrupt_num) && ((gic->cpus[cpu].ctlr & GICC_CTLR_EOIMODE) != 0U)) {
+	if (gicv2_is_implemented(gic, id) && ((gic->cpus[cpu].ctlr & GICC_CTLR_EOIMODE) != 0U)) {
 		gicv2_interrupt(gic, cpu, id)->active = 0U;
 	}
 }
@@ -434,25 +445,25 @@ static inline uint32 gicv2_dist_read_byte(GicV2Type *gic, uint32 cpu, uint32 off
 	}
 	if (offset < GICD_IPRIORITYR) {
 		id = (offset & 0x7FU) * 8U;
-		for (i = 0U; (i < 8U) && (id < gic->interrupt_num); i++) {
+		for (i = 0U; (i < 8U) && gicv2_is_implemented(gic, id); i++) {
 			value |= gicv2_dist_read_bit(gicv2_interrupt(gic, cpu, id + i), offset & ~0x7FU) << i;
 		}
 		return value;
 	}
 	if (offset < GICD_ITARGETSR) {
 		id = offset - GICD_IPRIORITYR;
-		return (id < gic->interrupt_num) ? gicv2_priority_view(gicv2_interrupt(gic, cpu, id)->priority) : 0U;
+		return gicv2_is_implemented(gic, id) ? gicv2_priority_view(gicv2_interrupt(gic, cpu, id)->priority) : 0U;
 	}
 	if (offset < GICD_ICFGR) {
 		id = offset - GICD_ITARGETSR;
-		if ((id >= gic->interrupt_num) || (gic->cpu_num == 1U)) {
+		if (!gicv2_is_implemented(gic, id) || (gic->cpu_num == 1U)) {
 			return 0U;
 		}
 		return (id < GICV2_PRIVATE_NUM) ? (1U << cpu) : gicv2_interrupt(gic, cpu, id)->targets;
 	}
 	if (offset < GICD_SGIR) {
 		id = (offset - GICD_ICFGR) * 4U;
-		for (i = 0U; (i < 4U) && (id < gic->interrupt_num); i++) {
+		for (i = 0U; (i < 4U) && gicv2_is_implemented(gic, id); i++) {
 			value |= (uint32)gicv2_interrupt(gic, cpu, id + i)->edge << ((2U * i) + 1U);
 		}
 		return value;
@@ -475,7 +486,7 @@ static inline void gicv2_dist_write_byte(GicV2Type *gic, uint32 cpu, uint32 offs
 	}
 	else if (offset < GICD_IPRIORITYR) {
 		id = (offset & 0x7FU) * 8U;
-		for (i = 0U; (i < 8U) && (id < gic->interrupt_num); i++) {
+		for (i = 0U; (i < 8U) && gicv2_is_implemented(gic, id); i++) {
 			if ((value & (1U << i)) != 0U) {
 				gicv2_dist_write_bit(gicv2_interrupt(gic, cpu, id + i), offset & ~0x7FU, id < GICV2_SGI_NUM);
 			}
@@ -483,19 +494,19 @@ static inline void gicv2_dist_write_byte(GicV2Type *gic, uint32 cpu, uint32 offs
 	}
 	else if (offset < GICD_ITARGETSR) {
 		id = offset - GICD_IPRIORITYR;
-		if (id < gic->interrupt_num) {
+		if (gicv2_is_implemented(gic, id)) {
 			gicv2_interrupt(gic, cpu, id)->priority = gicv2_priority_kept(value);
 		}
 	}
 	else if (offset < GICD_ICFGR) {
 		id = offset - GICD_ITARGETSR;
-		if ((id >= GICV2_PRIVATE_NUM) && (id < gic->interrupt_num) && (gic->cpu_num != 1U)) {
+		if ((id >= GICV2_PRIVATE_NUM) && gicv2_is_implemented(gic, id) && (gic->cpu_num != 1U)) {
 			gicv2_interrupt(gic, cpu, id)->targets = (uint8)(value & ((1U << gic->cpu_num) - 1U));
 		}
 	}
 	else if (offset < GICD_SGIR) {
 		id = (offset - GICD_ICFGR) * 4U;
-		for (i = 0U; (i < 4U) && (id >= GICV2_PRIVATE_NUM) && (id < gic->interrupt_num); i++) {
+		for (i = 0U; (i < 4U) && (id >= GICV2_PRIVATE_NUM) && gicv2_is_implemented(gic, id); i++) {
 			gicv2_interrupt(gic, cpu, id + i)->edge = (uint8)((value >> ((2U * i) + 1U)) & 1U);
 		}
 	}
