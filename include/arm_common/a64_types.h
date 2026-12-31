@@ -48,6 +48,19 @@ typedef enum {
 	A64AccessType_EXCLUSIVE,	/* LDXR, STXR and their ordered forms: aligned */
 } A64AccessType;
 
+typedef enum {
+	A64MemAtomic_CAS,
+	A64MemAtomic_SWP,
+	A64MemAtomic_ADD,
+	A64MemAtomic_CLR,
+	A64MemAtomic_EOR,
+	A64MemAtomic_SET,
+	A64MemAtomic_SMAX,
+	A64MemAtomic_SMIN,
+	A64MemAtomic_UMAX,
+	A64MemAtomic_UMIN,
+} A64MemAtomicOp;
+
 /* PSTATE without NZCV */
 typedef struct {
 	uint8 el;	/* 0 to 2 */

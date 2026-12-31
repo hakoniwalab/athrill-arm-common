@@ -28,6 +28,10 @@
  *   Std_ReturnType A64MemWrite(TargetCoreType *core, uint64 address, uint32 size, A64AccessType type, uint64 value)
  *       Mem[address, size, accdesc] for size 1, 2, 4 or 8, little endian
  *       (alignment checks, translation, bus).
+ *   Std_ReturnType A64MemAtomic(TargetCoreType *core, uint64 address, uint32 size, A64MemAtomicOp op,
+ *       const uint64 operand[2], const uint64 expected[2], uint64 old[2])
+ *       One atomic access of 1, 2, 4, 8 or 16 bytes. The low bits come first.
+ *       Only CAS uses expected. On success old holds the zero-extended data.
  *   Std_ReturnType A64PhysicalRead64(TargetCoreType *core, uint64 address, uint64 *value)
  *       A translation table descriptor at a physical address; an error when
  *       the memory system aborts (no exception is taken here).

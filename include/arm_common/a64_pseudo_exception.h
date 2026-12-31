@@ -30,6 +30,7 @@
 /* Fault status codes of the aborts (ISS.DFSC, ISS.IFSC) */
 #define A64_FSC_EXTERNAL 0x10U
 #define A64_FSC_ALIGNMENT 0x21U
+#define A64_FSC_UNSUPPORTED_ATOMIC 0x35U
 
 /* Offsets in the vector table, from the entry's group */
 #define A64_VECTOR_SYNCHRONOUS 0x000U

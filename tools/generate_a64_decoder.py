@@ -7,8 +7,10 @@ tree becomes C code: one function per instruction group, which tests each
 child's fixed bits and decode condition in the data's order and returns the
 first instruction that matches.
 
-The rules (rules_<name>.py) give the processor's architecture features
-(FEATURES): what needs another feature is left out, so its encodings decode
+The rules (rules_<name>.py) give the features of the shared decoder
+(FEATURES and, where present, CORTEX_A76_FEATURES). The executor makes the
+extra instructions undefined on other processors. What needs another feature
+is left out, so its encodings decode
 as undefined, or as the instruction the data has for them without the
 feature (a hint this processor does not know is HINT, which does nothing).
 
@@ -34,13 +36,14 @@ def c_name(name):
 class Generator:
     def __init__(self, rules):
         self.rules = rules
+        self.features = rules.FEATURES | getattr(rules, "CORTEX_A76_FEATURES", set())
         self.leaves = []	# (name, [(field, start, width)])
         self.functions = []	# C functions, innermost first
 
     def test(self, node, fields):
         """The node's C test, or None when this processor never has it."""
         condition = node["condition"]
-        known = known_condition(condition, self.rules.FEATURES)
+        known = known_condition(condition, self.features)
         if known is False:
             return None
         tests = []
@@ -48,7 +51,7 @@ class Generator:
         if bits:
             tests.append(bits)
         if known is None:
-            tests.append(ConditionToC(fields, self.rules.FEATURES).c(condition))
+            tests.append(ConditionToC(fields, self.features).c(condition))
         return " && ".join(tests) if tests else "1"
 
     def leaf(self, node, test):
