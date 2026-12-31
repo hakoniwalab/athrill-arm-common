@@ -1,4 +1,4 @@
-/* A64 atomic instructions (FEAT_LSE). The cores run in one thread. */
+/* A64 atomic instructions (FEAT_LSE). */
 #ifndef ARM_COMMON_A64_PSEUDO_ATOMIC_H
 #define ARM_COMMON_A64_PSEUDO_ATOMIC_H
 
