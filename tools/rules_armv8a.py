@@ -13,7 +13,7 @@ FEATURES = {
 
 # All processors share the decoder. The executor makes these instructions
 # undefined on processors other than the Cortex-A76.
-CORTEX_A76_FEATURES = {"FEAT_LRCPC"}
+CORTEX_A76_FEATURES = {"FEAT_LRCPC", "FEAT_LSE"}
 
 # Groups with nothing in them for this processor; left out as a whole.
 NOT_IN_GROUPS = {"sve", "sme"}
