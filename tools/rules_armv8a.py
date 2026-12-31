@@ -1,8 +1,7 @@
 """Decoder rules for Armv8.0-A in AArch64 state, as the Cortex-A72 of the
 Raspberry Pi 4 (BCM2711) implements it.
 
-FEATURES are the architecture features this processor has: an instruction
-whose decode condition asks for another feature is undefined. The BCM2711 has
+FEATURES are the architecture features this processor has. The BCM2711 has
 no Cryptographic Extension (FEAT_AES, FEAT_SHA1, FEAT_SHA256 are left out).
 """
 
@@ -11,6 +10,10 @@ PROFILE = "Armv8.0-A (Cortex-A72)"
 FEATURES = {
     "FEAT_FP", "FEAT_AdvSIMD", "FEAT_CRC32",
 }
+
+# All processors share the decoder. The executor makes these instructions
+# undefined on processors other than the Cortex-A76.
+CORTEX_A76_FEATURES = {"FEAT_LRCPC"}
 
 # Groups with nothing in them for this processor; left out as a whole.
 NOT_IN_GROUPS = {"sve", "sme"}
