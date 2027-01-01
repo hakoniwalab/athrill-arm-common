@@ -21,7 +21,15 @@
 #define ARM_COMMON_ARM_M_EXCEPTION_H
 
 #include "arm_profile.h"
-#include "arm_m_types.h"
+#include "arm_m_mpu.h"
+
+/* Profiles with cached permissions invalidate them on a context change. */
+#ifndef ARM_M_MPU_CHANGED
+#define ARM_M_MPU_CHANGED(core) ((void)0)
+#endif
+#ifndef ARM_M_VECTOR_READ
+#define ARM_M_VECTOR_READ(core, addr, value) ArmMemA_R(core, addr, 4U, value)
+#endif
 
 /*
  * Reset (TakeReset): Thread mode, the main stack, privileged, nothing
@@ -62,6 +70,7 @@ static inline void ArmMReset(ArmMStateType *m, uint32 num_irq, uint32 priority_b
 	m->cfsr = 0U;
 	m->hfsr = 0U;
 	m->bfar = 0U;
+	ArmMMPUReset(m, 0U);
 	m->cpacr = 0U;
 	m->fpccr = have_fp ? (ARM_M_FPCCR_ASPEN | ARM_M_FPCCR_LSPEN) : 0U;
 	m->fpcar = 0U;
@@ -148,6 +157,9 @@ static inline void ArmMSetModeAndSPSEL(TargetCoreType *core, bool handler_mode, 
 	bool after;
 	uint32 sp;
 
+	if (m->mpu_ctrl && m->handler_mode != handler_mode) {
+		ARM_M_MPU_CHANGED(core);
+	}
 	m->handler_mode = handler_mode;
 	m->control = spsel ? (m->control | ARM_M_CONTROL_SPSEL) : (m->control & ~ARM_M_CONTROL_SPSEL);
 	after = ArmMProcessStackSelected(m);
@@ -349,8 +361,23 @@ static inline uint32 ArmMXPSR(const TargetCoreType *core)
  *         MemA_with_priv[FPCAR+(4*i),4, isPriv] = S[i];
  *     MemA_with_priv[FPCAR+0x40,4, isPriv] = FPSCR;
  *     FPCCR.LSPACT = '0';
- * (Without an MPU, the privilege does not change the accesses.)
+ * The saved privilege applies even when a handler triggers preservation.
  */
+#ifndef ARM_M_LAZY_WRITE
+#define ARM_M_LAZY_WRITE(core, addr, value) ArmMemA_W(core, addr, 4U, value)
+#endif
+
+static inline Std_ReturnType ArmMLazyWrite(TargetCoreType *core, uint32 addr, uint32 value)
+{
+	ArmMStateType *m = ArmMState(core);
+
+	if (!ArmMMPUAllows(m, addr, 4U, !(m->fpccr & ARM_M_FPCCR_USER), ARM_M_MPU_WRITE)) {
+		m->cfsr |= ARM_M_MMFSR_MLSPERR;
+		return STD_E_PERM;
+	}
+	return ARM_M_LAZY_WRITE(core, addr, value);
+}
+
 static inline Std_ReturnType ArmMPreserveFPState(TargetCoreType *core)
 {
 	ArmMStateType *m = ArmMState(core);
@@ -358,12 +385,12 @@ static inline Std_ReturnType ArmMPreserveFPState(TargetCoreType *core)
 	uint32 i;
 
 	for (i = 0U; i < 16U; i++) {
-		err = ArmMemA_W(core, m->fpcar + (4U * i), 4U, ArmS(core, i));
+		err = ArmMLazyWrite(core, m->fpcar + (4U * i), ArmS(core, i));
 		if (err != STD_E_OK) {
 			return err;
 		}
 	}
-	err = ArmMemA_W(core, m->fpcar + 0x40U, 4U, ArmFPSCR(core));
+	err = ArmMLazyWrite(core, m->fpcar + 0x40U, ArmFPSCR(core));
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -482,6 +509,17 @@ static inline void ArmMUpdateFPCCR(ArmMStateType *m, uint32 frameptr)
  *             LR = Ones(29):CONTROL.SPSEL:'01';
  * (A fault while stacking would be a derived exception; it stops the run.)
  */
+static inline Std_ReturnType ArmMStackWrite(TargetCoreType *core, uint32 addr, uint32 size, uint32 value)
+{
+	ArmMStateType *m = ArmMState(core);
+
+	if (!ArmMMPUAllows(m, addr, size, ArmMPrivileged(m), ARM_M_MPU_WRITE)) {
+		m->cfsr |= ARM_M_MMFSR_MSTKERR;
+		return STD_E_PERM;
+	}
+	return ArmMemA_W(core, addr, size, value);
+}
+
 static inline Std_ReturnType ArmMPushStack(TargetCoreType *core, uint32 return_address)
 {
 	ArmMStateType *m = ArmMState(core);
@@ -503,37 +541,7 @@ static inline Std_ReturnType ArmMPushStack(TargetCoreType *core, uint32 return_a
 	else {
 		ArmMSPMainWrite(core, frameptr);
 	}
-	values[0] = ArmR(core, 0U);
-	values[1] = ArmR(core, 1U);
-	values[2] = ArmR(core, 2U);
-	values[3] = ArmR(core, 3U);
-	values[4] = ArmR(core, 12U);
 	values[5] = ArmR(core, 14U);
-	values[6] = return_address;
-	values[7] = (ArmMXPSR(core) & ~(1U << 9)) | (frameptralign << 9);
-	for (i = 0U; i < 8U; i++) {
-		err = ArmMemA_W(core, frameptr + (4U * i), 4U, values[i]);
-		if (err != STD_E_OK) {
-			return err;
-		}
-	}
-	if (fp_frame) {
-		if ((m->fpccr & ARM_M_FPCCR_LSPEN) == 0U) {
-			for (i = 0U; i < 16U; i++) {
-				err = ArmMemA_W(core, frameptr + 0x20U + (4U * i), 4U, ArmS(core, i));
-				if (err != STD_E_OK) {
-					return err;
-				}
-			}
-			err = ArmMemA_W(core, frameptr + 0x60U, 4U, ArmFPSCR(core));
-			if (err != STD_E_OK) {
-				return err;
-			}
-		}
-		else {
-			ArmMUpdateFPCCR(m, frameptr);
-		}
-	}
 	if (m->handler_mode) {
 		ArmRWrite(core, 14U, 0xFFFFFFE1U | (fp_frame ? 0U : 0x10U));
 	}
@@ -542,6 +550,36 @@ static inline Std_ReturnType ArmMPushStack(TargetCoreType *core, uint32 return_a
 	}
 	if (!m->have_fp) {
 		ArmRWrite(core, 14U, ArmR(core, 14U) | 0x10U);
+	}
+	values[0] = ArmR(core, 0U);
+	values[1] = ArmR(core, 1U);
+	values[2] = ArmR(core, 2U);
+	values[3] = ArmR(core, 3U);
+	values[4] = ArmR(core, 12U);
+	values[6] = return_address;
+	values[7] = (ArmMXPSR(core) & ~(1U << 9)) | (frameptralign << 9);
+	for (i = 0U; i < 8U; i++) {
+		err = ArmMStackWrite(core, frameptr + (4U * i), 4U, values[i]);
+		if (err != STD_E_OK) {
+			return err;
+		}
+	}
+	if (fp_frame) {
+		if ((m->fpccr & ARM_M_FPCCR_LSPEN) == 0U) {
+			for (i = 0U; i < 16U; i++) {
+				err = ArmMStackWrite(core, frameptr + 0x20U + (4U * i), 4U, ArmS(core, i));
+				if (err != STD_E_OK) {
+					return err;
+				}
+			}
+			err = ArmMStackWrite(core, frameptr + 0x60U, 4U, ArmFPSCR(core));
+			if (err != STD_E_OK) {
+				return err;
+			}
+		}
+		else {
+			ArmMUpdateFPCCR(m, frameptr);
+		}
 	}
 	return STD_E_OK;
 }
@@ -579,7 +617,7 @@ static inline Std_ReturnType ArmMExceptionTaken(TargetCoreType *core, uint32 n)
 	uint32 tmp;
 	Std_ReturnType err;
 
-	err = ArmMemA_R(core, m->vtor + (4U * n), 4U, &tmp);
+	err = ARM_M_VECTOR_READ(core, m->vtor + (4U * n), &tmp);
 	if (err != STD_E_OK) {
 		return err;
 	}
@@ -592,6 +630,9 @@ static inline Std_ReturnType ArmMExceptionTaken(TargetCoreType *core, uint32 n)
 		m->control &= ~ARM_M_CONTROL_FPCA;
 	}
 	m->active[n] = 1U;
+	if (m->mpu_ctrl && n <= ARM_M_EXC_HARDFAULT) {
+		ARM_M_MPU_CHANGED(core);
+	}
 	m->pending[n] = 0U;
 	m->pending_check = TRUE;	/* the pending exception of the last check is taken */
 	ArmClearExclusiveLocal(core);
@@ -604,9 +645,37 @@ static inline Std_ReturnType ArmMExceptionTaken(TargetCoreType *core, uint32 n)
  * return_address is ReturnAddress(): the next instruction to execute for an
  * interrupt, the instruction after SVC, the faulting instruction for a fault.
  */
+/* A fault on entry or return uses the frame already allocated. */
+static inline Std_ReturnType ArmMStackFault(TargetCoreType *core, uint32 original)
+{
+	ArmMStateType *m = ArmMState(core);
+	sint32 priority = ArmMExecutionPriority(m);
+	uint32 n = ARM_M_EXC_MEMMANAGE;
+
+	if (original && ArmMExceptionPriority(m, original) < priority) {
+		priority = ArmMGroupPriority(m, ArmMExceptionPriority(m, original));
+	}
+	if (!m->enabled[n] || ArmMGroupPriority(m, ArmMExceptionPriority(m, n)) >= priority) {
+		m->hfsr |= ARM_M_HFSR_FORCED;
+		if (priority <= -1) {
+			m->lockup = TRUE;
+			return STD_E_EXEC;
+		}
+		n = ARM_M_EXC_HARDFAULT;
+	}
+	if (original) {
+		m->pending[original] = 1U;
+	}
+	return ArmMExceptionTaken(core, n);
+}
+
 static inline Std_ReturnType ArmMExceptionEntry(TargetCoreType *core, uint32 n, uint32 return_address)
 {
 	Std_ReturnType err = ArmMPushStack(core, return_address);
+
+	if (err == STD_E_PERM) {
+		return ArmMStackFault(core, n);
+	}
 
 	if (err != STD_E_OK) {
 		return err;
@@ -635,6 +704,12 @@ static inline Std_ReturnType ArmMTakeSynchronous(TargetCoreType *core, uint32 n,
 		n = ARM_M_EXC_HARDFAULT;
 	}
 	return ArmMExceptionEntry(core, n, return_address);
+}
+
+static inline Std_ReturnType ArmMInstructionFault(TargetCoreType *core, uint32 pc)
+{
+	ArmMState(core)->cfsr |= ARM_M_MMFSR_IACCVIOL;
+	return ArmMTakeSynchronous(core, ARM_M_EXC_MEMMANAGE, pc);
 }
 
 /*
@@ -694,6 +769,17 @@ static inline uint32 ArmMActiveCount(const ArmMStateType *m)
  *     EPSR<26:24,15:10> = psr<26:24,15:10>;  // valid EPSR bits loaded from memory
  * (Called after the mode and the stack have been selected: frameptr is R[13].)
  */
+static inline Std_ReturnType ArmMStackRead(TargetCoreType *core, uint32 addr, uint32 size, uint32 *value)
+{
+	ArmMStateType *m = ArmMState(core);
+
+	if (!ArmMMPUAllows(m, addr, size, ArmMPrivileged(m), ARM_M_MPU_READ)) {
+		m->cfsr |= ARM_M_MMFSR_MUNSTKERR;
+		return STD_E_PERM;
+	}
+	return ArmMemA_R(core, addr, size, value);
+}
+
 static inline Std_ReturnType ArmMPopStack(TargetCoreType *core, uint32 exc_return)
 {
 	ArmMStateType *m = ArmMState(core);
@@ -707,7 +793,7 @@ static inline Std_ReturnType ArmMPopStack(TargetCoreType *core, uint32 exc_retur
 	Std_ReturnType err;
 
 	for (i = 0U; i < 8U; i++) {
-		err = ArmMemA_R(core, frameptr + (4U * i), 4U, &values[i]);
+		err = ArmMStackRead(core, frameptr + (4U * i), 4U, &values[i]);
 		if (err != STD_E_OK) {
 			return err;
 		}
@@ -720,13 +806,13 @@ static inline Std_ReturnType ArmMPopStack(TargetCoreType *core, uint32 exc_retur
 			uint32 value;
 
 			for (i = 0U; i < 16U; i++) {
-				err = ArmMemA_R(core, frameptr + 0x20U + (4U * i), 4U, &value);
+				err = ArmMStackRead(core, frameptr + 0x20U + (4U * i), 4U, &value);
 				if (err != STD_E_OK) {
 					return err;
 				}
 				ArmSWrite(core, i, value);
 			}
-			err = ArmMemA_R(core, frameptr + 0x60U, 4U, &value);
+			err = ArmMStackRead(core, frameptr + 0x60U, 4U, &value);
 			if (err != STD_E_OK) {
 				return err;
 			}
@@ -849,19 +935,32 @@ static inline Std_ReturnType ArmMExceptionReturn(TargetCoreType *core, uint32 ex
 	}
 	if (invalid) {
 		ArmMDeActivate(m, returning);
+		if (m->mpu_ctrl) {
+			ARM_M_MPU_CHANGED(core);
+		}
 		m->cfsr |= ARM_M_UFSR_INVPC << 16;
 		ArmRWrite(core, 14U, 0xF0000000U | (exc_return & 0x0FFFFFFFU));
 		return ArmMExceptionTaken(core, ARM_M_EXC_USAGEFAULT);
 	}
 	ArmMDeActivate(m, returning);
+	if (m->mpu_ctrl) {
+		ARM_M_MPU_CHANGED(core);
+	}
 	ArmMSetModeAndSPSEL(core, to_handler, spsel);
 	err = ArmMPopStack(core, exc_return);
+	if (err == STD_E_PERM) {
+		ArmRWrite(core, 14U, exc_return | 0xF0000000U);
+		return ArmMStackFault(core, 0U);
+	}
 	if (err != STD_E_OK) {
 		return err;
 	}
 	if ((m->handler_mode && (m->ipsr == 0U)) || (!m->handler_mode && (m->ipsr != 0U))) {
 		m->cfsr |= ARM_M_UFSR_INVPC << 16;
 		err = ArmMPushStack(core, ArmNextPC(core));
+		if (err == STD_E_PERM) {
+			return ArmMStackFault(core, ARM_M_EXC_USAGEFAULT);
+		}
 		if (err != STD_E_OK) {
 			return err;
 		}

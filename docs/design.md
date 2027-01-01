@@ -302,6 +302,13 @@ its clocks in one step (`ArmMSysTickClock`), so a target can bring it up to
 the current clock after a skip of the halted CPU. `arm_pseudo_m_system.h`
 has MRS and MSR for all the special registers, CPS and SVC.
 
+`arm_m_mpu.h` models PMSAv7 region selection, permission spans and
+MemManage status. The SCS exposes MPU_TYPE through MPU_RASR_A3 and MMFAR.
+The target supplies the region count and invalidates cached permissions
+on changes. `test/test_m_mpu.c` checks register values, faults and the
+permission spans against a byte-by-byte reference. Memory attributes are
+stored without modelling their cache or ordering effects.
+
 The floating-point instructions call the profile's `ArmExecuteFPCheck` once
 their condition passes (`ArmFPBegin`): in the M profile, the lazy
 preservation of a stacked context happens there, before the instruction
