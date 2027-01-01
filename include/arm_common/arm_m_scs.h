@@ -224,8 +224,22 @@ static inline uint32 ArmMScsReadWord(const ArmMStateType *m, const ArmMSysTickTy
 		return m->cfsr;
 	case 0xD2CU:
 		return m->hfsr;
+	case 0xD34U:
+		return m->mmfar;
 	case 0xD38U:	/* BFAR: precise BusFault data address */
 		return m->bfar;
+	case 0xD90U:
+	case 0xD94U:
+	case 0xD98U:
+	case 0xD9CU:
+	case 0xDA0U:
+	case 0xDA4U:
+	case 0xDA8U:
+	case 0xDACU:
+	case 0xDB0U:
+	case 0xDB4U:
+	case 0xDB8U:
+		return ArmMMPURead(m, offset);
 	case 0xD88U:
 		return m->cpacr;
 	case 0xF34U:
@@ -263,6 +277,11 @@ static inline void ArmMScsWriteWord(TargetCoreType *core, ArmMStateType *m, ArmM
 				ArmMPriorityByteWrite(m, 4U + (offset - 0xD18U) + i, value >> (8U * i));
 			}
 		}
+		return;
+	}
+	if (offset >= 0xD90U && offset <= 0xDB8U) {
+		ArmMMPUWrite(m, offset, value, mask);
+		ARM_M_MPU_CHANGED(core);
 		return;
 	}
 	value &= mask;
@@ -363,6 +382,9 @@ static inline void ArmMScsWriteWord(TargetCoreType *core, ArmMStateType *m, ArmM
 	case 0xD2CU:
 		m->hfsr &= ~value;
 		break;
+	case 0xD34U:
+		m->mmfar = (m->mmfar & ~mask) | value;
+		return;
 	case 0xD38U:	/* BFAR is writable; BFARVALID is controlled via CFSR */
 		m->bfar = (m->bfar & ~mask) | value;
 		break;

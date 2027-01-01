@@ -113,6 +113,15 @@ if(BUILD_TESTING)
   add_test(NAME m-exception COMMAND test_m_exception)
 
   # The A64 pseudo-code (Armv8-A, AArch64).
+  add_executable(test_m_mpu test/test_m_mpu.c)
+  target_link_libraries(test_m_mpu PRIVATE athrill_arm_common)
+  target_include_directories(test_m_mpu PRIVATE test/profile)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(test_m_mpu PRIVATE -Wall -Wextra -Werror)
+  endif()
+  add_test(NAME m-mpu COMMAND test_m_mpu)
+
+  # The A64 pseudo-code (Armv8-A, AArch64).
   add_executable(test_a64 test/test_a64.c)
   target_link_libraries(test_a64 PRIVATE athrill_arm_common)
   target_include_directories(test_a64 PRIVATE test/profile)
@@ -181,7 +190,7 @@ if(BUILD_TESTING)
   add_test(NAME gicv2 COMMAND test_gicv2)
 
   if(ATHRILL_ARM_COMMON_COVERAGE)
-    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_a64 test_a64_system test_a64_mmu test_a64_interrupt test_a64_timer test_a64_fp test_a64_simd test_gicv2)
+    foreach(t test_helpers test_pseudo test_pseudo_ls test_pseudo_misc test_pseudo_system test_pseudo_dsp test_pseudo_fp_move test_fp test_pseudo_fp_instr test_m_exception test_m_mpu test_a64 test_a64_system test_a64_mmu test_a64_interrupt test_a64_timer test_a64_fp test_a64_simd test_gicv2)
       target_compile_options(${t} PRIVATE -fprofile-instr-generate -fcoverage-mapping -O0)
       target_link_options(${t} PRIVATE -fprofile-instr-generate)
     endforeach()

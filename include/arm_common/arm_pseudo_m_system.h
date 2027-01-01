@@ -144,9 +144,15 @@ static inline Std_ReturnType arm_pseudo_msr(TargetCoreType *core, const arm_msr_
 	case 19U:
 		if (ArmMExecutionPriority(m) > -1) {
 			m->faultmask = value & 1U;
+			if (m->mpu_ctrl) {
+				ARM_M_MPU_CHANGED(core);
+			}
 		}
 		break;
 	default:	/* 20: CONTROL */
+		if (m->mpu_ctrl && ((m->control ^ value) & ARM_M_CONTROL_NPRIV)) {
+			ARM_M_MPU_CHANGED(core);
+		}
 		m->control = (m->control & ~ARM_M_CONTROL_NPRIV) | (value & ARM_M_CONTROL_NPRIV);
 		if (!m->handler_mode) {
 			ArmMSetModeAndSPSEL(core, FALSE, (value & ARM_M_CONTROL_SPSEL) != 0U);
@@ -185,6 +191,9 @@ static inline Std_ReturnType arm_pseudo_cps(TargetCoreType *core, const arm_cps_
 
 	if (!ArmMPrivileged(m)) {
 		return STD_E_OK;
+	}
+	if (m->mpu_ctrl && in->affectFAULT) {
+		ARM_M_MPU_CHANGED(core);
 	}
 	m->priority_check = TRUE;	/* PRIMASK, FAULTMASK: the execution priority may change */
 	if (in->enable) {

@@ -671,8 +671,34 @@ static void test_condition_failed(void)
 	CHECK(memcmp(&core, &before, sizeof(core)) == 0, "a load or store with a failing condition changed the core");
 }
 
+static void test_mpu_unprivileged(void)
+{
+	TargetCoreType core;
+	ArmMStateType *m = &core.m;
+	init(&core, TestProfile_M);
+	ArmMMPUReset(m, 8U);
+	m->mpu_ctrl = 1U;
+	m->mpu_rbar[0] = TEST_MEM_BASE;
+	m->mpu_rasr[0] = 0x0100000FU;
+	core.r[1] = M(4U);
+	core.r[0] = 0x12345678U;
+	for (uint32 i = 0; i < sizeof(loads) / sizeof(loads[0]); i++) {
+		CHECK(ls_imm(loads[i].unpriv, &core, ARM_COND_AL, 0, 1, 4, TRUE, TRUE, FALSE) == STD_E_PERM,
+			"%sT uses unprivileged read", loads[i].name);
+		CHECK(core.r[0] == 0x12345678U && m->cfsr == 0x82U && m->mmfar == M(8U), "precise load fault");
+		m->cfsr = 0U;
+	}
+	for (uint32 i = 0; i < sizeof(stores) / sizeof(stores[0]); i++) {
+		CHECK(ls_imm(stores[i].unpriv, &core, ARM_COND_AL, 0, 1, 4, TRUE, TRUE, FALSE) == STD_E_PERM,
+			"%sT uses unprivileged write", stores[i].name);
+		CHECK(mem_value(&core, M(8U), 4U) == pattern_value(M(8U), 4U) && m->cfsr == 0x82U, "precise store fault");
+		m->cfsr = 0U;
+	}
+}
+
 int main(void)
 {
+	test_mpu_unprivileged();
 	test_loads();
 	test_stores();
 	test_dual();

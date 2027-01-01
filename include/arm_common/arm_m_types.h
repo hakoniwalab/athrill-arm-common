@@ -34,6 +34,15 @@
 #define ARM_M_CONTROL_SPSEL	(1U << 1)
 #define ARM_M_CONTROL_FPCA	(1U << 2)
 
+/* MMFSR (CFSR<7:0>) */
+#define ARM_M_MMFSR_IACCVIOL	(1U << 0)
+#define ARM_M_MMFSR_DACCVIOL	(1U << 1)
+#define ARM_M_MMFSR_MUNSTKERR	(1U << 3)
+#define ARM_M_MMFSR_MSTKERR	(1U << 4)
+#define ARM_M_MMFSR_MLSPERR	(1U << 5)
+#define ARM_M_MMFSR_MMARVALID	(1U << 7)
+#define ARM_M_MPU_MAX_REGIONS	16U
+
 /* BFSR (CFSR<15:8>), in the combined CFSR bit positions */
 #define ARM_M_BFSR_PRECISERR	(1U << 9)
 #define ARM_M_BFSR_BFARVALID	(1U << 15)
@@ -98,6 +107,12 @@ typedef struct {
 	uint32 cfsr;
 	uint32 hfsr;
 	uint32 bfar;	/* BusFault Address Register; valid only with CFSR.BFARVALID */
+	uint32 mmfar;
+	uint32 mpu_regions;	/* implemented data regions */
+	uint32 mpu_ctrl;
+	uint32 mpu_rnr;
+	uint32 mpu_rbar[ARM_M_MPU_MAX_REGIONS];
+	uint32 mpu_rasr[ARM_M_MPU_MAX_REGIONS];
 	uint32 cpacr;
 	uint32 fpccr;
 	uint32 fpcar;

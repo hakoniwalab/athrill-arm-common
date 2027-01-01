@@ -9,7 +9,7 @@
 #include <string.h>
 #include "std_errno.h"
 #include "arm_common/arm_types.h"
-#include "arm_common/arm_m_types.h"
+#include "arm_common/arm_m_mpu.h"
 
 #define TEST_MEM_BASE	0x20000000U
 #define TEST_MEM_SIZE	256U
@@ -174,12 +174,20 @@ static inline Std_ReturnType ArmMemA_W(TargetCoreType *core, uint32 address, uin
 static inline Std_ReturnType ArmMemU_unpriv_R(TargetCoreType *core, uint32 address, uint32 size, uint32 *value)
 {
 	core->unpriv_accesses++;
+	if (!ArmMMPUAllows(&core->m, address, size, FALSE, ARM_M_MPU_READ)) {
+		ArmMMPUDataFault(&core->m, address);
+		return STD_E_PERM;
+	}
 	return ArmMemU_R(core, address, size, value);
 }
 
 static inline Std_ReturnType ArmMemU_unpriv_W(TargetCoreType *core, uint32 address, uint32 size, uint32 value)
 {
 	core->unpriv_accesses++;
+	if (!ArmMMPUAllows(&core->m, address, size, FALSE, ARM_M_MPU_WRITE)) {
+		ArmMMPUDataFault(&core->m, address);
+		return STD_E_PERM;
+	}
 	return ArmMemU_W(core, address, size, value);
 }
 
